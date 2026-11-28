@@ -70,7 +70,7 @@ section{margin-top:30px}
 .leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 .mh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .mh h2{margin:0;flex:1}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal em{font-style:normal;color:var(--mute);font-size:12px;text-align:center}
 .day{min-height:48px;display:grid;align-content:space-between;text-align:left;padding:4px 6px;border-radius:4px;border:1px solid var(--line);background:var(--none);font-size:12px;color:var(--mute)}
 .day.g{background:color-mix(in srgb,var(--win) 24%,var(--panel));border-color:var(--win);color:var(--ink)}
@@ -193,7 +193,8 @@ label small{font-size:12px}
     <div class="xau wide"><span>Required margin</span><b id="oQ">-</b><small id="oN"></small></div>
     <div class="sl wide">
       <div class="bar"><input type="range" id="cS" min="0" max="100" step="1" value="0" aria-label="Required margin as a percent of your balance"><b id="oP"></b></div>
-      <div class="tk"><button type="button" data-v="0">0%</button><button type="button" data-v="25">25%</button><button type="button" data-v="50">50%</button><button type="button" data-v="75">75%</button><button type="button" data-v="100">100%</button></div>
+      <div class="tk"><button type="button" data-v="0">0%</button><button type="button" data-v="25">25%</button><button type="button" data-v="50">50%</button><button type="button" data-v="75">75%</button><button type="button" data-v="100">Max</button></div>
+      <small id="cSp"></small>
     </div>
   </div>
   <div class="out">
@@ -201,6 +202,8 @@ label small{font-size:12px}
     <div><span>Take profit</span><b id="oTP">-</b></div>
     <div><span>I risk</span><b id="oRisk" class="loss">-</b></div>
     <div><span>I could win</span><b id="oWin" class="win">-</b></div>
+    <div><span>Liquidation</span><b id="oLiq">-</b><small id="oLN"></small></div>
+    <div><span>Margin level</span><b id="oML">-</b></div>
     <div style="align-content:end"><button id="use">Log this trade</button></div>
   </div>
 </aside>
@@ -257,6 +260,8 @@ const N = ["entry","atr","mult","rr","sl","tp","acct","margin","lev","exit","pnl
 const FAVS = ["XAUUSD", "BTCUSD", "ETHUSD"]; // XM symbols. Edit this list to change your favorites.
 /* Units in 1 lot at XM. Gold is 100 oz per lot, so 0.01 lot = 1 oz. Check your XM contract specs for other pairs. */
 const DEF_CS = {XAUUSD: 100, XAGUSD: 5000, BTCUSD: 1, ETHUSD: 1, EURUSD: 100000, GBPUSD: 100000, AUDUSD: 100000, NZDUSD: 100000};
+/* XM stop-out: positions close when equity falls to this % of the required margin. XM Global lists 20%, some entities 50%. Check your account in MT4/MT5 and change it here. */
+const STOP_OUT = 20;
 const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
 let trades = [], cfg = {start:1000, risk:1, mult:1.5, rr:2, pr:30}, cur = null, sel = null, calcRes = {};
@@ -270,6 +275,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const num = id => { const v = $(id).value; return v === "" || isNaN(+v) ? null : +v; };
 const GOLD = "XAUUSD";
 const csOf = pair => DEF_CS[(pair || "").replace(/USDT$/, "USD")] ?? 1; /* units in 1 lot */
+const fitLots = pct => { const e = num("cE"), lev = num("cL") || 1, bal = balance(); return e > 0 && bal > 0 ? Math.floor(bal * pct / 100 * lev / (e * csOf(GOLD)) * 100 + 1e-9) / 100 : 0; }; /* biggest size that fits pct of balance, in 0.01 lot steps */
 const unitMode = () => cfg.am === "qty" ? "qty" : "lots";
 const setSeg = (el, u) => el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === u));
 const levOpts = (el, v) => {
@@ -308,8 +314,10 @@ function calc(src) {
   cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.lev = lev;
   const amt = num("cT");
   let lots = amt == null ? null : am === "lots" ? amt : amt / cs;
+  const maxLots = fitLots(100), steps = Math.round(maxLots * 100);
+  $("cS").max = steps; $("cS").disabled = steps < 1;
   if (src === "cS") {
-    lots = e > 0 && bal > 0 ? Math.floor(bal * $("cS").value / 100 * lev / (e * cs) * 100 + 1e-9) / 100 : null;
+    lots = +$("cS").value / 100;
     $("cT").value = !lots ? "" : p(am === "lots" ? lots : lots * cs);
   }
   const qty = lots == null ? null : lots * cs;
@@ -327,11 +335,21 @@ function calc(src) {
     if (margin != null && margin > bal + 1e-9) bad.push("Not enough balance. Needs $" + fx(margin) + ", you have $" + fx(bal));
     else if (risk != null && risk > bal) bad.push("Stop loss risk is more than your balance");
   }
-  if (document.activeElement !== $("cS")) $("cS").value = pct == null ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
+  if (document.activeElement !== $("cS")) $("cS").value = lots > 0 ? Math.min(steps, Math.round(lots * 100)) : 0;
   $("cT").classList.toggle("bad", bad.length > 0);
   $("cV").className = bad.length ? "err" : "";
   $("cV").textContent = bad.length ? bad[0] : lots != null ? p(lots) + " lots = " + p(qty) + " oz" : "";
   $("use").disabled = bad.length > 0;
+  $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at this price: $" + fx(maxLots * cs * e / lev) + " (" + (maxLots * cs * e / lev / bal * 100).toFixed(2) + "% of balance)" : "Balance is too low for 0.01 lots at this price";
+  /* liquidation: price where equity (balance + open loss) falls to the stop-out % of the required margin, with this one trade open */
+  const buf = margin != null ? bal - STOP_OUT / 100 * margin : null;
+  const liq = buf != null && buf > 0 && qty > 0 ? p(long ? e - buf / qty : e + buf / qty) : null;
+  const early = liq != null && liq > 0 && sl != null && (long ? liq > sl : liq < sl), gone = buf != null && buf <= 0;
+  $("oLiq").textContent = liq == null ? "-" : liq <= 0 ? "None" : liq;
+  $("oLiq").className = early || gone ? "loss" : "";
+  $("oLN").textContent = gone ? "Below stop-out at entry" : early ? "Hit before your stop loss" : liq != null ? "Stop-out at " + STOP_OUT + "% margin level" : "";
+  $("oLN").className = early || gone ? "err" : "";
+  $("oML").textContent = margin > 0 ? (bal / margin * 100).toFixed(0) + "%" : "-";
   $("oQ").textContent = margin != null ? "$" + fx(margin) : "-";
   $("oQ").className = margin != null && margin > bal + 1e-9 ? "loss" : "";
   $("oP").textContent = pct != null ? pct.toFixed(2) + "%" : "";
@@ -355,7 +373,7 @@ function setUnit(u) {
 ["cD","cE","cA","cM","cR","cL","cT"].forEach(k => $(k).addEventListener("input", () => calc(k)));
 ["cM","cR","cL"].forEach(k => $(k).addEventListener("change", save));
 $("cS").addEventListener("input", () => calc("cS"));
-document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { $("cS").value = v; $("cS").dispatchEvent(new Event("input")); } });
+document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { $("cS").value = Math.round(fitLots(+v) * 100); $("cS").dispatchEvent(new Event("input")); } });
 levOpts($("cL"), cfg.lev ?? DEFLEV); $("cM").value = cfg.mult; $("cR").value = cfg.rr;
 $("use").onclick = () => { $("cp").hidden = true; openForm(null, calcRes); };
 $("fab").onclick = () => { $("cp").hidden = !$("cp").hidden; if (!$("cp").hidden) $("cE").focus(); };
