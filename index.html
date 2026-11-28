@@ -96,7 +96,7 @@ form{padding:20px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
 label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 8px;width:100%}
-input[readonly]{opacity:.8}
+input[readonly]{cursor:default}
 textarea{resize:vertical;min-height:64px}
 .wide{grid-column:1/-1}
 .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
@@ -120,7 +120,7 @@ input,select,textarea{min-width:0}
  td.empty{grid-column:1/-1}
 }
 .sl{display:grid;gap:2px}
-.sl input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:30px}
+.sl input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:30px;touch-action:pan-y}
 .tk{display:flex;justify-content:space-between}
 .tk button{padding:4px 10px;font-size:13px}
 .xau{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;border-top:1px solid var(--line);padding-top:8px}
@@ -192,7 +192,7 @@ label small{font-size:12px}
     <label class="wide">Amount<input type="number" step="any" id="cT" inputmode="decimal"><small id="cV"></small></label>
     <div class="xau wide"><span>Required margin</span><b id="oQ">-</b><small id="oN"></small></div>
     <div class="sl wide">
-      <div class="bar"><input type="range" id="cS" min="0" max="100" step="1" value="0" aria-label="Required margin as a percent of your balance"><b id="oP"></b></div>
+      <div class="bar"><input type="range" id="cS" min="0" max="1000" step="1" value="0" aria-label="Required margin as a percent of your balance"><b id="oP"></b></div>
       <div class="tk"><button type="button" data-v="0">0%</button><button type="button" data-v="25">25%</button><button type="button" data-v="50">50%</button><button type="button" data-v="75">75%</button><button type="button" data-v="100">Max</button></div>
       <small id="cSp"></small>
     </div>
@@ -229,7 +229,7 @@ label small{font-size:12px}
     <label>Leverage<select id="lev"></select></label>
     <div class="seg wide" id="fU" role="group" aria-label="Amount unit"><button type="button" data-u="qty">Quantity</button><button type="button" data-u="lots">Lots</button></div>
     <label>Amount<input type="number" step="any" id="amt"></label>
-    <label>Required margin<input type="number" step="any" id="margin" readonly><small id="mp"></small></label>
+    <label><span>Required margin <small id="mp"></small></span><input type="number" step="any" id="margin" readonly></label>
   </div>
   <h3>Why I entered</h3>
   <div class="g">
@@ -264,6 +264,7 @@ const DEF_CS = {XAUUSD: 100, XAGUSD: 5000, BTCUSD: 1, ETHUSD: 1, EURUSD: 100000,
 const STOP_OUT = 20;
 const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
+let drag = false; /* true while the slider is being dragged */
 let trades = [], cfg = {start:1000, risk:1, mult:1.5, rr:2, pr:30}, cur = null, sel = null, calcRes = {};
 let mon = new Date(); mon.setDate(1); mon.setHours(0, 0, 0, 0);
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) { trades = d.trades || []; Object.assign(cfg, d.cfg); } } catch (e) {}
@@ -315,9 +316,9 @@ function calc(src) {
   const amt = num("cT");
   let lots = amt == null ? null : am === "lots" ? amt : amt / cs;
   const maxLots = fitLots(100), steps = Math.round(maxLots * 100);
-  $("cS").max = steps; $("cS").disabled = steps < 1;
+  $("cS").disabled = steps < 1;
   if (src === "cS") {
-    lots = +$("cS").value / 100;
+    lots = steps > 0 ? Math.round(+$("cS").value / 1000 * steps) / 100 : 0;
     $("cT").value = !lots ? "" : p(am === "lots" ? lots : lots * cs);
   }
   const qty = lots == null ? null : lots * cs;
@@ -335,7 +336,7 @@ function calc(src) {
     if (margin != null && margin > bal + 1e-9) bad.push("Not enough balance. Needs $" + fx(margin) + ", you have $" + fx(bal));
     else if (risk != null && risk > bal) bad.push("Stop loss risk is more than your balance");
   }
-  if (document.activeElement !== $("cS")) $("cS").value = lots > 0 ? Math.min(steps, Math.round(lots * 100)) : 0;
+  if (!drag) $("cS").value = steps > 0 && lots > 0 ? Math.min(1000, Math.round(lots * 100 / steps * 1000)) : 0;
   $("cT").classList.toggle("bad", bad.length > 0);
   $("cV").className = bad.length ? "err" : "";
   $("cV").textContent = bad.length ? bad[0] : lots != null ? p(lots) + " lots = " + p(qty) + " oz" : "";
@@ -373,7 +374,18 @@ function setUnit(u) {
 ["cD","cE","cA","cM","cR","cL","cT"].forEach(k => $(k).addEventListener("input", () => calc(k)));
 ["cM","cR","cL"].forEach(k => $(k).addEventListener("change", save));
 $("cS").addEventListener("input", () => calc("cS"));
-document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { $("cS").value = Math.round(fitLots(+v) * 100); $("cS").dispatchEvent(new Event("input")); } });
+$("cS").addEventListener("pointerdown", () => { drag = true; });
+const endDrag = () => { if (drag) { drag = false; calc(); } };
+addEventListener("pointerup", endDrag); addEventListener("pointercancel", endDrag); $("cS").addEventListener("change", endDrag);
+$("cS").addEventListener("keydown", e => { /* arrow keys move one lot step */
+  const k = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key];
+  if (!k) return;
+  e.preventDefault();
+  const steps = Math.round(fitLots(100) * 100), now = Math.round((fitLots(100) > 0 && num("cT") != null ? (unitMode() === "lots" ? num("cT") : num("cT") / csOf(GOLD)) : 0) * 100);
+  const next = Math.max(0, Math.min(steps, now + k));
+  $("cS").value = steps > 0 ? Math.round(next / steps * 1000) : 0; calc("cS");
+});
+document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { const mx = fitLots(100); $("cS").value = mx > 0 ? Math.round(fitLots(+v) / mx * 1000) : 0; $("cS").dispatchEvent(new Event("input")); } });
 levOpts($("cL"), cfg.lev ?? DEFLEV); $("cM").value = cfg.mult; $("cR").value = cfg.rr;
 $("use").onclick = () => { $("cp").hidden = true; openForm(null, calcRes); };
 $("fab").onclick = () => { $("cp").hidden = !$("cp").hidden; if (!$("cp").hidden) $("cE").focus(); };
@@ -402,7 +414,8 @@ function fsync() {
   const e = num("entry"), lev = num("lev") || 1, cs = csOf($("pair").value), l = fLots();
   $("margin").value = l != null && e > 0 ? +(l * cs * e / lev).toFixed(2) : "";
   const m = num("margin"), b = num("acct"), over = m != null && b > 0 && m > b;
-  $("mp").textContent = m != null && b > 0 ? (m / b * 100).toFixed(2) + "% of balance" + (over ? ", more than your balance" : "") : "";
+  $("mp").textContent = m != null && b > 0 ? (m / b * 100).toFixed(2) + "%" : "";
+  $("mp").title = over ? "More than your balance" : "Share of your balance";
   $("mp").className = over ? "err" : "";
   $("amt").classList.toggle("bad", over);
 }
