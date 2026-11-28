@@ -343,11 +343,11 @@ function calc(src) {
   $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at this price: $" + fx(maxLots * cs * e / lev) + " (" + (maxLots * cs * e / lev / bal * 100).toFixed(2) + "% of balance)" : "Balance is too low for 0.01 lots at this price";
   /* liquidation: price where equity (balance + open loss) falls to the stop-out % of the required margin, with this one trade open */
   const buf = margin != null ? bal - STOP_OUT / 100 * margin : null;
-  const liq = buf != null && buf > 0 && qty > 0 ? p(long ? e - buf / qty : e + buf / qty) : null;
+  const liq = buf != null && buf > 0 && qty > 0 ? +(long ? e - buf / qty : e + buf / qty).toFixed(2) : null;
   const early = liq != null && liq > 0 && sl != null && (long ? liq > sl : liq < sl), gone = buf != null && buf <= 0;
   $("oLiq").textContent = liq == null ? "-" : liq <= 0 ? "None" : liq;
   $("oLiq").className = early || gone ? "loss" : "";
-  $("oLN").textContent = gone ? "Below stop-out at entry" : early ? "Hit before your stop loss" : liq != null ? "Stop-out at " + STOP_OUT + "% margin level" : "";
+  $("oLN").textContent = gone ? "Below stop-out at entry" : early ? "Hit before your stop loss" : liq != null ? (liq <= 0 ? "Price cannot fall that far" : "Account loses $" + fx(buf) + " (" + (buf / bal * 100).toFixed(1) + "%)") : "";
   $("oLN").className = early || gone ? "err" : "";
   $("oML").textContent = margin > 0 ? (bal / margin * 100).toFixed(0) + "%" : "-";
   $("oQ").textContent = margin != null ? "$" + fx(margin) : "-";
@@ -357,7 +357,7 @@ function calc(src) {
   $("oN").textContent = notional != null ? "Position $" + fx(notional) + " at " + lev + ":1" : "";
   $("oSL").textContent = sl ?? "-"; $("oTP").textContent = tp ?? "-";
   $("oRisk").textContent = risk != null ? "$" + fx(risk) + (riskPct != null ? " (" + riskPct.toFixed(1) + "%)" : "") : "-";
-  $("oWin").textContent = risk != null && rr != null ? "$" + fx(risk * rr) : "-";
+  $("oWin").textContent = risk != null && rr != null ? "$" + fx(risk * rr) + (riskPct != null ? " (" + (riskPct * rr).toFixed(1) + "%)" : "") : "-";
   calcRes = Object.fromEntries(Object.entries({entry: e, atr: a, mult: m, rr, lots, margin: margin != null ? +margin.toFixed(2) : null, lev, sl, tp, dir: long ? "long" : "short", pair: GOLD}).filter(([, v]) => v != null));
 }
 /* Quantity / Lots switch: converts the number in both the calculator and the trade form, then remembers the choice */
