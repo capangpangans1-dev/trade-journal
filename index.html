@@ -80,7 +80,7 @@ section{margin-top:30px}
 #dayinfo button{margin:4px 6px 0 0;padding:3px 10px}
 .empty{color:var(--mute);padding:18px 6px}
 .scroll{overflow-x:auto;border-top:2px solid var(--ink)}
-table{border-collapse:collapse;width:100%;min-width:720px}
+table{border-collapse:collapse;width:100%;min-width:860px}
 th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
 td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}
@@ -94,6 +94,7 @@ form{padding:20px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
 label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 8px;width:100%}
+input[readonly]{opacity:.8}
 textarea{resize:vertical;min-height:64px}
 .wide{grid-column:1/-1}
 .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
@@ -121,8 +122,15 @@ input,select,textarea{min-width:0}
 .tk{display:flex;justify-content:space-between}
 .tk button{padding:4px 10px;font-size:13px}
 .xau{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;border-top:1px solid var(--line);padding-top:10px}
-.xau span{color:var(--mute);font-size:13px}
+.xau span{color:var(--mute);font-size:13px;flex-basis:100%}
 .xau b{font:700 24px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
+.xau small{flex-basis:100%}
+.seg{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.seg button{flex:1;border:0;background:none;border-radius:5px;padding:6px 10px}
+.seg button.on{background:var(--ink);color:var(--bg);font-weight:500}
+.bar{display:flex;align-items:center;gap:10px}
+.bar input{flex:1}
+.bar b{min-width:68px;text-align:right;font:700 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
 label small{font-size:12px}
 </style>
 </head>
@@ -152,14 +160,14 @@ label small{font-size:12px}
   <h2>Trade log</h2>
   <div class="scroll">
     <table>
-      <thead><tr><th>Date</th><th>Pair</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th><th>Exit</th><th>P&amp;L</th><th>Reason</th></tr></thead>
+      <thead><tr><th>Date</th><th>Pair</th><th>Side</th><th>Lots</th><th>Margin</th><th>Entry</th><th>SL</th><th>TP</th><th>Exit</th><th>P&amp;L</th><th>Reason</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
 </section>
 
 <footer>
-  <p>Saved in this browser only. Export a backup now and then. A ~ before a P&amp;L means it is estimated from your entry, exit, margin and leverage. P&amp;L is shown after fees.</p>
+  <p>Saved in this browser only. Export a backup now and then. A ~ before a P&amp;L means it is estimated from your entry, exit, lots and contract size. P&amp;L is shown after fees.</p>
   <button id="exp">Export</button><button id="imp">Import</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
 </footer>
@@ -175,14 +183,16 @@ label small{font-size:12px}
     <label>ATR 14<input type="number" step="any" id="cA" inputmode="decimal"></label>
     <label>ATR multiplier<input type="number" step="any" id="cM" inputmode="decimal"></label>
     <label>Reward target<input type="number" step="any" id="cR" inputmode="decimal" placeholder="2"></label>
-    <label>Leverage<input type="number" step="any" id="cL" inputmode="decimal"></label>
-    <label>Initial margin (USDT)<input type="number" step="any" id="cG" inputmode="decimal"></label>
+    <label>Leverage<select id="cL"></select></label>
+    <div class="seg wide" id="cU" role="group" aria-label="Amount unit"><button type="button" data-u="qty">Quantity</button><button type="button" data-u="lots">Lots</button></div>
+    <label>Amount<input type="number" step="any" id="cT" inputmode="decimal"></label>
+    <label>Units per lot<input type="number" step="any" id="cC" inputmode="decimal"></label>
+    <div class="xau wide"><span>Required margin</span><b id="oQ">-</b><small id="oN"></small></div>
     <div class="sl wide">
-      <input type="range" id="cS" min="0" max="100" step="1" value="0" aria-label="Initial margin as a percent of your balance">
+      <div class="bar"><input type="range" id="cS" min="0" max="100" step="1" value="0" aria-label="Required margin as a percent of your balance"><b id="oP"></b></div>
       <div class="tk"><button type="button" data-v="0">0%</button><button type="button" data-v="25">25%</button><button type="button" data-v="50">50%</button><button type="button" data-v="75">75%</button><button type="button" data-v="100">100%</button></div>
       <small id="cSp"></small>
     </div>
-    <div class="xau wide"><span>Your position</span><b id="oQ">-</b><small id="oN"></small></div>
   </div>
   <div class="out">
     <div><span>Stop loss</span><b id="oSL">-</b></div>
@@ -211,8 +221,11 @@ label small{font-size:12px}
     <label>Stop loss<input type="number" step="any" id="sl" required></label>
     <label>Take profit<input type="number" step="any" id="tp"></label>
     <label>Balance<input type="number" step="any" id="acct"></label>
-    <label>Initial margin (USDT)<input type="number" step="any" id="margin"></label>
-    <label>Leverage<input type="number" step="any" id="lev"></label>
+    <label>Leverage<select id="lev"></select></label>
+    <div class="seg wide" id="fU" role="group" aria-label="Amount unit"><button type="button" data-u="qty">Quantity</button><button type="button" data-u="lots">Lots</button></div>
+    <label>Amount<input type="number" step="any" id="amt"></label>
+    <label>Units per lot<input type="number" step="any" id="cs"></label>
+    <label>Required margin<input type="number" step="any" id="margin" readonly><small id="mp"></small></label>
   </div>
   <h3>Why I entered</h3>
   <div class="g">
@@ -239,8 +252,11 @@ label small{font-size:12px}
 
 <script>
 const KEY = "tradeJournal.v1", $ = id => document.getElementById(id);
-const N = ["entry","atr","mult","rr","sl","tp","acct","margin","lev","exit","pnl","fee"];
-const FAVS = ["XAUUSDT", "ZECUSDT", "BTCUSDT"]; // Binance perpetuals. Edit this list to change your favorites.
+const N = ["entry","atr","mult","rr","sl","tp","acct","margin","lev","cs","exit","pnl","fee"];
+const FAVS = ["XAUUSD", "BTCUSD", "ETHUSD"]; // XM symbols. Edit this list to change your favorites.
+/* Units in 1 lot at XM. Check your XM contract specs and change here, or type it in the Units per lot box (it is remembered per pair). */
+const DEF_CS = {XAUUSD: 100, XAGUSD: 5000, BTCUSD: 1, ETHUSD: 1, EURUSD: 100000, GBPUSD: 100000, AUDUSD: 100000, NZDUSD: 100000};
+const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
 let trades = [], cfg = {start:1000, risk:1, mult:1.5, rr:2, pr:30}, cur = null, sel = null, calcRes = {};
 let mon = new Date(); mon.setDate(1); mon.setHours(0, 0, 0, 0);
@@ -251,6 +267,15 @@ const pad = n => String(n).padStart(2, "0");
 const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num = id => { const v = $(id).value; return v === "" || isNaN(+v) ? null : +v; };
+const csOf = pair => (cfg.csz || {})[pair] ?? DEF_CS[(pair || "").replace(/USDT$/, "USD")] ?? 1;
+const unitMode = () => cfg.am === "qty" ? "qty" : "lots";
+const setSeg = (el, u) => el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === u));
+const levOpts = (el, v) => {
+  const l = [...LEVS]; v = +v;
+  if (v > 0 && !l.includes(v)) { l.push(v); l.sort((a, b) => a - b); }
+  el.innerHTML = l.map(x => `<option value="${x}">${x}:1</option>`).join("");
+  el.value = v > 0 ? v : DEFLEV;
+};
 const rOf = t => {
   if (t.exit == null || t.entry == null || t.sl == null) return null;
   const r = Math.abs(t.entry - t.sl);
@@ -258,7 +283,11 @@ const rOf = t => {
 };
 const grossOf = t => {
   if (t.pnl != null) return t.pnl;
-  if (t.exit != null && t.entry > 0 && t.margin != null) return (t.dir === "long" ? t.exit - t.entry : t.entry - t.exit) / t.entry * t.margin * (t.lev > 0 ? t.lev : 1);
+  if (t.exit != null && t.entry > 0) {
+    const mv = t.dir === "long" ? t.exit - t.entry : t.entry - t.exit;
+    if (t.lots != null) return mv * t.lots * (t.cs > 0 ? t.cs : 1);
+    if (t.margin != null) return mv / t.entry * t.margin * (t.lev > 0 ? t.lev : 1);
+  }
   const r = rOf(t); return r != null && t.acct != null && t.risk != null ? r * t.acct * t.risk / 100 : null; /* older trades */
 };
 const pnlOf = t => { const g = grossOf(t); return g == null ? null : g - (t.fee || 0); };
@@ -270,32 +299,51 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 const known = a => a.map(pnlOf).filter(x => x != null);
 const balance = () => cfg.start + sum(known(trades));
 
-/* calculator: margin and leverage in, position and risk out */
-const base = s => s.replace(/(USDT|USDC|BUSD|USD)$/, "") || s;
-function calc() {
-  const e = num("cE"), a = num("cA"), m = num("cM"), rr = num("cR"), l = num("cL"), mg = num("cG"), long = $("cD").value === "long";
-  const lev = l > 0 ? l : 1, pair = $("cP").value, bal = balance();
-  cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.lev = l ?? cfg.lev;
+/* calculator: leverage and lots in, required margin and risk out */
+function calc(src) {
+  const e = num("cE"), a = num("cA"), m = num("cM"), rr = num("cR"), long = $("cD").value === "long";
+  const lev = num("cL") || 1, pair = $("cP").value, bal = balance(), cs = num("cC") || 1, am = unitMode();
+  cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.lev = lev;
   if (pair && pair !== "__other") cfg.cp = pair;
+  const amt = num("cT");
+  let lots = amt == null ? null : am === "lots" ? amt : amt / cs;
+  if (src === "cS") {
+    lots = e > 0 && bal > 0 ? Math.floor(bal * $("cS").value / 100 * lev / (e * cs) * 100 + 1e-9) / 100 : null;
+    $("cT").value = lots == null ? "" : p(am === "lots" ? lots : lots * cs);
+  }
+  const qty = lots == null ? null : lots * cs;
   const ok = e != null && a != null && m != null && a * m > 0, d = ok ? a * m : 0;
   const sl = ok ? p(long ? e - d : e + d) : null, tp = ok && rr != null ? p(long ? e + rr * d : e - rr * d) : null;
-  const notional = mg != null ? mg * lev : null, qty = notional != null && e > 0 ? notional / e : null;
+  const notional = qty != null && e > 0 ? qty * e : null, margin = notional != null ? notional / lev : null;
+  const pct = margin != null && bal > 0 ? margin / bal * 100 : null;
   const risk = qty != null && ok ? qty * d : null, riskPct = risk != null && bal > 0 ? risk / bal * 100 : null;
-  const pct = mg != null && bal > 0 ? mg / bal * 100 : 0;
-  if (document.activeElement !== $("cS")) $("cS").value = Math.max(0, Math.min(100, Math.round(pct)));
-  $("cSp").textContent = mg == null ? "Drag the slider or type your margin" : pct > 100 ? "More than your balance" : Math.round(pct) + "% of your balance";
-  $("oQ").textContent = qty != null ? qty.toLocaleString(undefined, {maximumFractionDigits: 6}) + " " + base(pair) : "-";
-  $("oN").textContent = notional != null ? "= " + fx(notional) + " USDT position at " + lev + "x" : "";
+  if (document.activeElement !== $("cS")) $("cS").value = pct == null ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
+  $("cSp").textContent = !(e > 0) ? "Enter an entry price to use the slider" : pct != null && pct > 100 ? "Margin is more than your balance" : "Drag to size your amount by % of balance";
+  $("oQ").textContent = margin != null ? "$" + fx(margin) : "-";
+  $("oP").textContent = pct != null ? pct.toFixed(2) + "%" : "";
+  $("oP").className = pct != null && pct > 100 ? "loss" : "";
+  $("oN").textContent = lots != null ? p(lots) + " lots = " + qty.toLocaleString(undefined, {maximumFractionDigits: 6}) + " units" + (notional != null ? ", position $" + fx(notional) + " at " + lev + ":1" : "") : "";
   $("oSL").textContent = sl ?? "-"; $("oTP").textContent = tp ?? "-";
   $("oRisk").textContent = risk != null ? "$" + fx(risk) + (riskPct != null ? " (" + riskPct.toFixed(1) + "%)" : "") : "-";
   $("oWin").textContent = risk != null && rr != null ? "$" + fx(risk * rr) : "-";
-  calcRes = Object.fromEntries(Object.entries({entry: e, atr: a, mult: m, rr, margin: mg, lev, sl, tp, dir: long ? "long" : "short", pair: pair === "__other" ? null : pair}).filter(([, v]) => v != null));
+  calcRes = Object.fromEntries(Object.entries({entry: e, atr: a, mult: m, rr, lots, cs, margin: margin != null ? +margin.toFixed(2) : null, lev, sl, tp, dir: long ? "long" : "short", pair: pair === "__other" ? null : pair}).filter(([, v]) => v != null));
 }
-["cD","cE","cA","cM","cR","cL","cG"].forEach(k => $(k).addEventListener("input", calc));
+/* Quantity / Lots switch: converts the number in both the calculator and the trade form, then remembers the choice */
+function setUnit(u) {
+  const old = unitMode();
+  const conv = (id, c) => { const v = num(id); if (v != null && u !== old) $(id).value = p(u === "qty" ? v * c : v / c); };
+  conv("cT", num("cC") || 1); conv("amt", num("cs") || 1);
+  cfg.am = u; save();
+  setSeg($("cU"), u); setSeg($("fU"), u);
+  calc(); fsync();
+}
+[$("cU"), $("fU")].forEach(el => el.addEventListener("click", e => { const u = e.target.dataset.u; if (u && u !== unitMode()) setUnit(u); }));
+["cD","cE","cA","cM","cR","cL","cT","cC"].forEach(k => $(k).addEventListener("input", () => calc(k)));
 ["cM","cR","cL"].forEach(k => $(k).addEventListener("change", save));
-$("cS").addEventListener("input", () => { const b = balance(); $("cG").value = b > 0 ? +(b * $("cS").value / 100).toFixed(2) : ""; calc(); });
+$("cC").addEventListener("change", () => { const v = num("cC"), pr = $("cP").value; if (v > 0 && pr !== "__other") { (cfg.csz = cfg.csz || {})[pr] = v; save(); } });
+$("cS").addEventListener("input", () => calc("cS"));
 document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { $("cS").value = v; $("cS").dispatchEvent(new Event("input")); } });
-$("cM").value = cfg.mult; $("cR").value = cfg.rr; $("cL").value = cfg.lev ?? 1;
+levOpts($("cL"), cfg.lev ?? DEFLEV); $("cM").value = cfg.mult; $("cR").value = cfg.rr;
 $("use").onclick = () => { $("cp").hidden = true; openForm(null, calcRes); };
 $("fab").onclick = () => { $("cp").hidden = !$("cp").hidden; if (!$("cp").hidden) $("cE").focus(); };
 $("cx").onclick = () => { $("cp").hidden = true; };
@@ -317,17 +365,31 @@ function auto() {
     if (rr != null) $("tp").value = p(long ? e + rr * d : e - rr * d);
   }
 }
+/* required margin and its % of balance for the trade form */
+const fLots = () => { const v = num("amt"), cs = num("cs") || 1; return v == null ? null : unitMode() === "lots" ? v : v / cs; };
+function fsync() {
+  const e = num("entry"), lev = num("lev") || 1, cs = num("cs") || 1, l = fLots();
+  $("margin").value = l != null && e > 0 ? +(l * cs * e / lev).toFixed(2) : "";
+  const m = num("margin"), b = num("acct");
+  $("mp").textContent = m != null && b > 0 ? (m / b * 100).toFixed(2) + "% of balance" : "";
+}
 function openForm(t, pre) {
   cur = t ? t.id : null;
-  const x = t || {date: ymd(new Date()), tf: "H1", dir: "long", pair: cfg.pair || FAVS[0], acct: Math.round(balance() * 100) / 100, lev: cfg.lev ?? 1, mult: cfg.mult, rr: cfg.rr, ...pre};
+  const x = t || {date: ymd(new Date()), tf: "H1", dir: "long", pair: cfg.pair || FAVS[0], acct: Math.round(balance() * 100) / 100, mult: cfg.mult, rr: cfg.rr, ...pre};
   pairOpts(x.pair);
   [...N, ...S].forEach(k => $(k).value = x[k] ?? "");
+  levOpts($("lev"), x.lev ?? cfg.lev ?? DEFLEV);
+  $("cs").value = x.cs ?? csOf($("pair").value);
+  const cs0 = num("cs") || 1, l0 = x.lots ?? (x.margin != null && x.entry > 0 ? x.margin * (+$("lev").value) / (x.entry * cs0) : null); /* older trades have margin only */
+  $("amt").value = l0 == null ? "" : p(unitMode() === "lots" ? l0 : l0 * cs0);
+  fsync();
   $("pair").dataset.prev = $("pair").value;
   $("ttl").textContent = t ? "Edit trade" : "New trade";
   $("del").hidden = !t;
   $("dlg").showModal();
 }
 ["entry","atr","mult","rr","dir"].forEach(k => $(k).addEventListener("input", auto));
+["entry","lev","cs","acct","amt"].forEach(k => $(k).addEventListener("input", fsync));
 const pairOpts = (v, el = $("pair")) => {
   const list = [...FAVS]; if (v && !list.includes(v)) list.push(v);
   el.innerHTML = list.map(f => `<option>${esc(f)}</option>`).join("") + '<option value="__other">Other…</option>';
@@ -335,11 +397,12 @@ const pairOpts = (v, el = $("pair")) => {
 };
 [$("pair"), $("cP")].forEach(el => el.addEventListener("change", () => {
   if (el.value === "__other") {
-    const v = (prompt("Type the pair or asset (example: ETHUSDT)") || "").trim().toUpperCase();
+    const v = (prompt("Type the pair or asset (example: EURUSD)") || "").trim().toUpperCase();
     if (v) pairOpts(v, el); else el.value = el.dataset.prev;
   }
   el.dataset.prev = el.value;
-  if (el.id === "cP") { calc(); save(); }
+  if (el.id === "cP") { $("cC").value = csOf(el.value); calc(); save(); }
+  else { $("cs").value = csOf(el.value); fsync(); }
 }));
 $("new").onclick = () => openForm(null);
 $("xr").addEventListener("change", () => {
@@ -354,7 +417,10 @@ $("f").addEventListener("submit", ev => {
   const t = {...(trades.find(x => x.id === cur) || {}), id: cur || Date.now().toString(36)};
   N.forEach(k => t[k] = num(k));
   S.forEach(k => t[k] = $(k).value.trim());
+  t.lots = fLots();
   t.pair = t.pair.toUpperCase(); cfg.pair = t.pair;
+  if (t.lev > 0) cfg.lev = t.lev;
+  if (t.cs > 0) (cfg.csz = cfg.csz || {})[t.pair] = t.cs;
   const i = trades.findIndex(x => x.id === t.id);
   if (i < 0) trades.push(t); else trades[i] = t;
   save(); $("dlg").close(); render();
@@ -424,9 +490,10 @@ function render() {
 
   $("rows").innerHTML = [...trades].sort((x, y) => (y.date || "").localeCompare(x.date || "")).map(t => {
     const v = pnlOf(t);
-    return `<tr data-id="${esc(t.id)}"><td>${esc(t.date)}</td><td>${esc(t.pair)} <small>${esc(t.tf)}</small></td><td class="${t.dir === "long" ? "win" : "loss"}">${esc(t.dir)}</td><td>${esc(t.entry)}</td><td>${esc(t.sl)}</td><td>${esc(t.tp ?? "")}</td><td>${esc(t.exit ?? "")}</td><td class="${cls(v)}">${v == null ? "<small>Open</small>" : (t.pnl == null ? "~" : "") + money(v)}</td><td class="why">${esc(t.reason)}</td></tr>`;
-  }).join("") || '<tr><td colspan="9" class="empty">No trades yet. Select New trade, or use the calculator and Log this trade.</td></tr>';
-  const L = ["Date","Pair","Side","Entry","SL","TP","Exit","P&L","Reason"];
+    const mg = t.margin == null ? "" : "$" + fx(t.margin) + (t.acct > 0 ? ` <small>${(t.margin / t.acct * 100).toFixed(1)}%</small>` : "");
+    return `<tr data-id="${esc(t.id)}"><td>${esc(t.date)}</td><td>${esc(t.pair)} <small>${esc(t.tf)}</small></td><td class="${t.dir === "long" ? "win" : "loss"}">${esc(t.dir)}</td><td>${esc(t.lots ?? "")}</td><td>${mg}</td><td>${esc(t.entry)}</td><td>${esc(t.sl)}</td><td>${esc(t.tp ?? "")}</td><td>${esc(t.exit ?? "")}</td><td class="${cls(v)}">${v == null ? "<small>Open</small>" : (t.pnl == null ? "~" : "") + money(v)}</td><td class="why">${esc(t.reason)}</td></tr>`;
+  }).join("") || '<tr><td colspan="11" class="empty">No trades yet. Select New trade, or use the calculator and Log this trade.</td></tr>';
+  const L = ["Date","Pair","Side","Lots","Margin","Entry","SL","TP","Exit","P&L","Reason"];
   document.querySelectorAll("#rows tr[data-id]").forEach(tr => [...tr.children].forEach((td, i) => td.dataset.l = L[i]));
 }
 
@@ -453,6 +520,8 @@ $("file").onchange = e => {
 };
 document.querySelectorAll("input[type=number]:not(#pnl)").forEach(i => i.inputMode = "decimal");
 pairOpts(cfg.cp, $("cP"));
+$("cC").value = csOf($("cP").value);
+setSeg($("cU"), unitMode()); setSeg($("fU"), unitMode());
 calc(); render();
 </script>
 </body>
