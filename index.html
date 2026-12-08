@@ -62,7 +62,7 @@ section{margin-top:30px}
 .out>div:last-child button{width:100%}
 .out div{display:grid;gap:2px}.out span{color:var(--mute);font-size:13px}
 .out b{font:700 22px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
-.two{display:grid;grid-template-columns:minmax(200px,270px) 1fr;gap:32px;align-items:start}
+.two{display:grid;grid-template-columns:minmax(200px,330px) 1fr;gap:32px;align-items:start}
 @media(max-width:640px){.two{grid-template-columns:1fr}}
 .donut svg{width:100%;max-width:210px;display:block;margin:0 auto}
 .leg{display:grid;gap:4px;margin-top:10px;font-size:14px}
@@ -119,7 +119,7 @@ input,select,textarea{min-width:0}
  td.empty{grid-column:1/-1}
 }
 #dsw{padding:6px 9px;line-height:0}
-.radar{width:100%;max-width:280px;display:block;margin:0 auto}
+.radar{width:100%;max-width:330px;display:block;margin:0 auto}
 .gb{margin-top:10px}
 .gt{display:flex;align-items:baseline;gap:6px}
 .gt b{font:700 26px/1.1 "Bricolage Grotesque",system-ui,sans-serif}
@@ -352,7 +352,7 @@ function calc(src) {
   $("cV").className = bad.length ? "err" : "";
   $("cV").textContent = bad.length ? bad[0] : lots != null ? p(lots) + " lots = " + p(qty) + " oz" : "";
   $("use").disabled = bad.length > 0;
-  $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at this price: $" + fx(maxLots * cs * e / lev) + " (" + pc(Math.round(maxLots * cs * e / lev * 100) / bal) + "% of balance)" : "Balance is too low for " + MIN_LOT + " lots at this price";
+  $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at " + lev + ":1: $" + fx(maxLots * cs * e / lev) + " (" + pc(Math.round(maxLots * cs * e / lev * 100) / bal) + "% of balance)" : "Balance is too low for " + MIN_LOT + " lots at this price";
   /* liquidation: price where equity (balance + open loss) falls to the stop-out % of the required margin, with this one trade open */
   const buf = margin != null ? bal - STOP_OUT / 100 * margin : null;
   const liq = buf != null && buf > 0 && qty > 0 ? +(long ? e - buf / qty : e + buf / qty).toFixed(2) : null;
@@ -474,7 +474,6 @@ $("f").addEventListener("submit", ev => {
   S.forEach(k => t[k] = $(k).value.trim());
   t.lots = fLots();
   t.pair = t.pair.toUpperCase(); cfg.pair = t.pair;
-  if (t.lev > 0) cfg.lev = t.lev;
   const i = trades.findIndex(x => x.id === t.id);
   if (i < 0) trades.push(t); else trades[i] = t;
   save(); $("dlg").close(); render();
@@ -531,19 +530,21 @@ function scoreOf(list, b0) {
 
 /* radar like a trading scorecard: six axes, each 0 to 100 */
 function radarSvg(sc) {
-  const W = 280, H = 240, cx = 140, cy = 120, R = 66;
-  const ax = [["wr", "Win %"], ["pf", "Profit factor"], ["aw", "Avg win/loss"], ["rf", "Recovery factor"], ["dd", "Max drawdown"], ["cn", "Consistency"]];
+  const W = 312, H = 250, cx = 156, cy = 118, R = 88;
+  const ax = [["wr", "Win %"], ["pf", ["Profit", "factor"]], ["aw", ["Avg win", "/ loss"]], ["rf", ["Recovery", "factor"]], ["dd", ["Max", "drawdown"]], ["cn", "Consistency"]];
   const ang = k => (-90 + k * 60) * Math.PI / 180;
   const pt = (k, f) => [cx + R * f * Math.cos(ang(k)), cy + R * f * Math.sin(ang(k))];
   const fmt = a => a.map(v => v.toFixed(1)).join(",");
   const poly = f => ax.map((_, k) => fmt(pt(k, f))).join(" ");
   const grid = [.25, .5, .75, 1].map(f => `<polygon points="${poly(f)}" fill="none" stroke="var(--line)"/>`).join("") + ax.map((_, k) => { const [x, y] = pt(k, 1); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)"/>`; }).join("");
   const val = ax.map(([k]) => (sc.m[k].s ?? 0) / 100);
-  const shape = `<polygon points="${val.map((f, k) => fmt(pt(k, f))).join(" ")}" fill="var(--acc)" fill-opacity=".28" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>` + val.map((f, k) => { const [x, y] = pt(k, f); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--panel)" stroke="var(--acc)" stroke-width="2"/>`; }).join("");
+  const shape = `<polygon points="${val.map((f, k) => fmt(pt(k, f))).join(" ")}" fill="var(--acc)" fill-opacity=".28" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>` + val.map((f, k) => { const [x, y] = pt(k, f); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="var(--panel)" stroke="var(--acc)" stroke-width="2.5"/>`; }).join("");
   const labels = ax.map(([k, lb], i) => {
-    const c = Math.cos(ang(i)), sn = Math.sin(ang(i)), x = cx + (R + 10) * c, y = cy + (R + 10) * sn + (sn < -.9 ? -4 : sn > .9 ? 12 : 4);
+    const c = Math.cos(ang(i)), sn = Math.sin(ang(i)), lines = Array.isArray(lb) ? lb : [lb], n = lines.length;
+    const x = cx + (R + 8) * c, base = cy + (R + 8) * sn;
+    const y0 = sn < -.9 ? base - 6 - (n - 1) * 14 : sn > .9 ? base + 12 : base + 4 - (n - 1) * 7;
     const tip = SC.find(r => r[0] === k)[2] + ". Now: " + sc.m[k].d;
-    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${c > .3 ? "start" : c < -.3 ? "end" : "middle"}" font-size="12" fill="var(--mute)"><title>${esc(tip)}</title>${lb}</text>`;
+    return `<text text-anchor="${c > .3 ? "start" : c < -.3 ? "end" : "middle"}" font-size="12.5" fill="var(--mute)"><title>${esc(tip)}</title>${lines.map((t, j) => `<tspan x="${x.toFixed(1)}" y="${(y0 + j * 14).toFixed(1)}">${t}</tspan>`).join("")}</text>`;
   }).join("");
   return `<svg class="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall performance radar">${grid}${shape}${labels}</svg>`;
 }
