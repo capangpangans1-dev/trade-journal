@@ -323,7 +323,7 @@ const balance = () => cfg.start + sum(known(trades));
 function calc(src) {
   const e = num("cE"), a = num("cA"), m = num("cM"), rr = num("cR"), long = $("cD").value === "long";
   const lev = num("cL") || 1, bal = balance(), cs = csOf(GOLD), am = unitMode();
-  cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.lev = lev;
+  cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.xl = lev;
   const amt = num("cT");
   let lots = amt == null ? null : am === "lots" ? amt : amt / cs;
   const maxLots = fitLots(100), steps = Math.round(maxLots / LOT_STEP);
@@ -397,7 +397,7 @@ $("cS").addEventListener("keydown", e => { /* arrow keys move one lot step */
   $("cS").value = steps > 0 ? Math.round(next / steps * 1000) : 0; calc("cS");
 });
 document.querySelector(".tk").addEventListener("click", e => { const v = e.target.dataset.v; if (v != null) { const mx = fitLots(100); $("cS").value = mx > 0 ? Math.round(fitLots(+v) / mx * 1000) : 0; $("cS").dispatchEvent(new Event("input")); } });
-levOpts($("cL"), cfg.lev ?? DEFLEV); $("cM").value = cfg.mult; $("cR").value = cfg.rr;
+levOpts($("cL"), cfg.xl ?? DEFLEV); $("cM").value = cfg.mult; $("cR").value = cfg.rr;
 $("use").onclick = () => { $("cp").hidden = true; openForm(null, calcRes); };
 $("fab").onclick = () => { $("cp").hidden = !$("cp").hidden; if (!$("cp").hidden) $("cE").focus(); };
 $("cx").onclick = () => { $("cp").hidden = true; };
@@ -435,7 +435,7 @@ function openForm(t, pre) {
   const x = t || {date: ymd(new Date()), tf: "H1", dir: "long", pair: cfg.pair || FAVS[0], acct: Math.round(balance() * 100) / 100, mult: cfg.mult, rr: cfg.rr, ...pre};
   pairOpts(x.pair);
   [...N, ...S].forEach(k => $(k).value = x[k] ?? "");
-  levOpts($("lev"), x.lev ?? cfg.lev ?? DEFLEV);
+  levOpts($("lev"), x.lev ?? cfg.xl ?? DEFLEV);
   const cs0 = csOf($("pair").value), l0 = x.lots ?? (x.margin != null && x.entry > 0 ? x.margin * (+$("lev").value) / (x.entry * cs0) : null); /* older trades have margin only */
   $("amt").value = l0 == null ? "" : p(unitMode() === "lots" ? l0 : l0 * cs0);
   fsync();
