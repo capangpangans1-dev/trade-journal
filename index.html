@@ -262,6 +262,9 @@ const FAVS = ["XAUUSD", "BTCUSD", "ETHUSD"]; // XM symbols. Edit this list to ch
 const DEF_CS = {XAUUSD: 100, XAGUSD: 5000, BTCUSD: 1, ETHUSD: 1, EURUSD: 100000, GBPUSD: 100000, AUDUSD: 100000, NZDUSD: 100000};
 /* XM stop-out: positions close when equity falls to this % of the required margin. XM Global lists 20%, some entities 50%. Check your account in MT4/MT5 and change it here. */
 const STOP_OUT = 20;
+/* Smallest lot change. XM's order panel took 0.052 lots on gold, so its step is 0.001 lot (0.1 oz). Change both if your platform differs. */
+const LOT_STEP = 0.001, MIN_LOT = 0.001;
+const snapLots = x => +(Math.floor(x / LOT_STEP + 1e-9) * LOT_STEP).toFixed(6); /* round down to a valid size */
 const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
 let drag = false; /* true while the slider is being dragged */
@@ -276,7 +279,8 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const num = id => { const v = $(id).value; return v === "" || isNaN(+v) ? null : +v; };
 const GOLD = "XAUUSD";
 const csOf = pair => DEF_CS[(pair || "").replace(/USDT$/, "USD")] ?? 1; /* units in 1 lot */
-const fitLots = pct => { const e = num("cE"), lev = num("cL") || 1, bal = balance(); return e > 0 && bal > 0 ? Math.floor(bal * pct / 100 * lev / (e * csOf(GOLD)) * 100 + 1e-9) / 100 : 0; }; /* biggest size that fits pct of balance, in 0.01 lot steps */
+const fitLots = pct => { const e = num("cE"), lev = num("cL") || 1, bal = balance(); return e > 0 && bal > 0 ? snapLots(bal * pct / 100 * lev / (e * csOf(GOLD))) : 0; }; /* biggest size that fits pct of balance, in valid lot steps */
+const pc = x => (Math.round(x * 100 + 1e-6) / 100).toFixed(2);
 const unitMode = () => cfg.am === "qty" ? "qty" : "lots";
 const setSeg = (el, u) => el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === u));
 const levOpts = (el, v) => {
@@ -315,33 +319,33 @@ function calc(src) {
   cfg.mult = m ?? cfg.mult; cfg.rr = rr ?? cfg.rr; cfg.lev = lev;
   const amt = num("cT");
   let lots = amt == null ? null : am === "lots" ? amt : amt / cs;
-  const maxLots = fitLots(100), steps = Math.round(maxLots * 100);
+  const maxLots = fitLots(100), steps = Math.round(maxLots / LOT_STEP);
   $("cS").disabled = steps < 1;
   if (src === "cS") {
-    lots = steps > 0 ? Math.round(+$("cS").value / 1000 * steps) / 100 : 0;
+    lots = steps > 0 ? +(Math.round(+$("cS").value / 1000 * steps) * LOT_STEP).toFixed(6) : 0;
     $("cT").value = !lots ? "" : p(am === "lots" ? lots : lots * cs);
   }
   const qty = lots == null ? null : lots * cs;
   const ok = e != null && a != null && m != null && a * m > 0, d = ok ? a * m : 0;
   const sl = ok ? p(long ? e - d : e + d) : null, tp = ok && rr != null ? p(long ? e + rr * d : e - rr * d) : null;
   const notional = qty != null && e > 0 ? qty * e : null, margin = notional != null ? notional / lev : null;
-  const pct = margin != null && bal > 0 ? margin / bal * 100 : null;
+  const pct = margin != null && bal > 0 ? Math.round(margin * 100) / bal : null; /* from the margin in whole cents, like the broker shows it */
   const risk = qty != null && ok ? qty * d : null, riskPct = risk != null && bal > 0 ? risk / bal * 100 : null;
   /* invalid amount checks, like the broker would refuse the order */
   const bad = [];
   if (lots != null) {
     if (!(lots > 0)) bad.push("Amount must be above 0");
-    else if (lots < 0.01 - 1e-9) bad.push("Too small. Minimum is 0.01 lots (" + p(cs / 100) + " oz)");
-    else if (Math.abs(lots * 100 - Math.round(lots * 100)) > 1e-6) bad.push("Use steps of 0.01 lots (" + p(cs / 100) + " oz)");
+    else if (lots < MIN_LOT - 1e-9) bad.push("Too small. Minimum is " + MIN_LOT + " lots (" + p(cs * MIN_LOT) + " oz)");
+    else if (Math.abs(lots / LOT_STEP - Math.round(lots / LOT_STEP)) > 1e-6) bad.push("Use steps of " + LOT_STEP + " lots (" + p(cs * LOT_STEP) + " oz)");
     if (margin != null && margin > bal + 1e-9) bad.push("Not enough balance. Needs $" + fx(margin) + ", you have $" + fx(bal));
     else if (risk != null && risk > bal) bad.push("Stop loss risk is more than your balance");
   }
-  if (!drag) $("cS").value = steps > 0 && lots > 0 ? Math.min(1000, Math.round(lots * 100 / steps * 1000)) : 0;
+  if (!drag) $("cS").value = steps > 0 && lots > 0 ? Math.min(1000, Math.round(lots / LOT_STEP / steps * 1000)) : 0;
   $("cT").classList.toggle("bad", bad.length > 0);
   $("cV").className = bad.length ? "err" : "";
   $("cV").textContent = bad.length ? bad[0] : lots != null ? p(lots) + " lots = " + p(qty) + " oz" : "";
   $("use").disabled = bad.length > 0;
-  $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at this price: $" + fx(maxLots * cs * e / lev) + " (" + (maxLots * cs * e / lev / bal * 100).toFixed(2) + "% of balance)" : "Balance is too low for 0.01 lots at this price";
+  $("cSp").textContent = !(e > 0) ? "" : maxLots > 0 ? "Max " + p(maxLots) + " lots at this price: $" + fx(maxLots * cs * e / lev) + " (" + pc(Math.round(maxLots * cs * e / lev * 100) / bal) + "% of balance)" : "Balance is too low for " + MIN_LOT + " lots at this price";
   /* liquidation: price where equity (balance + open loss) falls to the stop-out % of the required margin, with this one trade open */
   const buf = margin != null ? bal - STOP_OUT / 100 * margin : null;
   const liq = buf != null && buf > 0 && qty > 0 ? +(long ? e - buf / qty : e + buf / qty).toFixed(2) : null;
@@ -353,7 +357,7 @@ function calc(src) {
   $("oML").textContent = margin > 0 ? (bal / margin * 100).toFixed(0) + "%" : "-";
   $("oQ").textContent = margin != null ? "$" + fx(margin) : "-";
   $("oQ").className = margin != null && margin > bal + 1e-9 ? "loss" : "";
-  $("oP").textContent = pct != null ? pct.toFixed(2) + "%" : "";
+  $("oP").textContent = pct != null ? pc(pct) + "%" : "";
   $("oP").className = pct != null && pct > 100 ? "loss" : "";
   $("oN").textContent = notional != null ? "Position $" + fx(notional) + " at " + lev + ":1" : "";
   $("oSL").textContent = sl ?? "-"; $("oTP").textContent = tp ?? "-";
@@ -381,7 +385,7 @@ $("cS").addEventListener("keydown", e => { /* arrow keys move one lot step */
   const k = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key];
   if (!k) return;
   e.preventDefault();
-  const steps = Math.round(fitLots(100) * 100), now = Math.round((fitLots(100) > 0 && num("cT") != null ? (unitMode() === "lots" ? num("cT") : num("cT") / csOf(GOLD)) : 0) * 100);
+  const steps = Math.round(fitLots(100) / LOT_STEP), now = Math.round((fitLots(100) > 0 && num("cT") != null ? (unitMode() === "lots" ? num("cT") : num("cT") / csOf(GOLD)) : 0) / LOT_STEP);
   const next = Math.max(0, Math.min(steps, now + k));
   $("cS").value = steps > 0 ? Math.round(next / steps * 1000) : 0; calc("cS");
 });
