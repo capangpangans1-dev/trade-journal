@@ -56,14 +56,13 @@ section{margin-top:30px}
 #cp[hidden]{display:none}
 #ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;cursor:grab;touch-action:none;user-select:none}
 #ch button{padding:3px 10px}
-#dsw{padding:6px 9px;line-height:0}
 .calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .out{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .out>div:last-child{grid-column:1/-1}
 .out>div:last-child button{width:100%}
 .out div{display:grid;gap:2px}.out span{color:var(--mute);font-size:13px}
 .out b{font:700 22px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
-.two{display:grid;grid-template-columns:minmax(180px,230px) 1fr;gap:32px;align-items:start}
+.two{display:grid;grid-template-columns:minmax(200px,270px) 1fr;gap:32px;align-items:start}
 @media(max-width:640px){.two{grid-template-columns:1fr}}
 .donut svg{width:100%;max-width:210px;display:block;margin:0 auto}
 .leg{display:grid;gap:4px;margin-top:10px;font-size:14px}
@@ -119,6 +118,14 @@ input,select,textarea{min-width:0}
  td.why{display:block;max-width:none;-webkit-line-clamp:unset;overflow:visible;grid-column:1/-1}
  td.empty{grid-column:1/-1}
 }
+#dsw{padding:6px 9px;line-height:0}
+.radar{width:100%;max-width:280px;display:block;margin:0 auto}
+.gb{margin-top:10px}
+.gt{display:flex;align-items:baseline;gap:6px}
+.gt b{font:700 26px/1.1 "Bricolage Grotesque",system-ui,sans-serif}
+.gbar{position:relative;height:8px;border-radius:4px;margin:10px 0 6px;background:linear-gradient(90deg,var(--loss),#e6c02a 50%,var(--win))}
+.gbar i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.gk{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
 .sl{display:grid;gap:2px}
 .sl input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:30px;touch-action:pan-y}
 .tk{display:flex;justify-content:space-between}
@@ -148,12 +155,12 @@ label small{font-size:12px}
 
 <div class="money">
   <div><span>My balance</span><input id="bal" type="number" step="any" inputmode="decimal" aria-label="Balance"></div>
-  <div><span>Average win / loss</span><b class="big" id="fr"></b><small id="fn"></small></div>
+  <div><span>Profit factor</span><b class="big" id="fr"></b><small id="fn"></small></div>
 </div>
 <div class="pnl" id="pnl"></div>
 
 <section class="two">
-  <div class="donut"><div class="mh"><h2 id="dt">Win rate</h2><button id="dsw" aria-label="Switch between this month and all time" title="Switch between this month and all time"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/></svg></button></div><div id="donut"></div></div>
+  <div class="donut"><div class="mh"><h2 id="dt">Win rate</h2><button id="dsw" aria-label="Switch view: all time, this month, overall" title="Switch view: all time, this month, overall"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/></svg></button></div><div id="donut"></div></div>
   <div>
     <div class="mh"><h2 id="mt"></h2><button id="prev" aria-label="Previous month">&lt;</button><button id="next" aria-label="Next month">&gt;</button></div>
     <div class="cal" id="cal"></div>
@@ -478,7 +485,7 @@ const edit = e => { const el = e.target.closest("[data-id]"); if (el) openForm(t
 $("rows").addEventListener("click", edit);
 $("dayinfo").addEventListener("click", edit);
 $("cal").addEventListener("click", e => { const d = e.target.closest("[data-d]"); if (d) { sel = d.dataset.d; render(); } });
-$("dsw").onclick = () => { cfg.dm = cfg.dm === "all" ? "month" : "all"; save(); render(); };
+$("dsw").onclick = () => { const o = ["all", "month", "overall"], now = ["all", "overall"].includes(cfg.dm) ? cfg.dm : "month"; cfg.dm = o[(o.indexOf(now) + 1) % o.length]; save(); render(); }; /* cycles: all time, this month, overall */
 $("prev").onclick = () => { mon.setMonth(mon.getMonth() - 1); sel = null; render(); };
 $("next").onclick = () => { mon.setMonth(mon.getMonth() + 1); sel = null; render(); };
 $("bal").addEventListener("change", () => {
@@ -486,6 +493,60 @@ $("bal").addEventListener("change", () => {
   if (v != null) { cfg.start = v - sum(known(trades)); save(); }
   render();
 });
+
+/* Score: six measures, each turned into 0 to 100, then averaged. Hover a row to see its full marks. */
+const SC = [
+  ["wr", "Win rate", "Share of closed trades that made money. 100% is full marks"],
+  ["pf", "Profit factor", "Money won divided by money lost. 2.0 or more is full marks"],
+  ["cn", "Consistency", "Share of trading days that ended green. 100% is full marks"],
+  ["dd", "Max drawdown", "Biggest drop from a balance peak. 0% is full marks, 40% or more is zero"],
+  ["rf", "Recovery factor", "Net profit divided by max drawdown in dollars. 3.0 or more is full marks"],
+  ["aw", "Avg win / loss", "Average win divided by average loss. 2.0 or more is full marks"]
+];
+const cap = x => Math.max(0, Math.min(100, x));
+const num2 = x => x === Infinity ? "∞" : x.toFixed(2);
+function scoreOf(list, b0) {
+  const t = list.filter(x => pnlOf(x) != null).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (!t.length) return null;
+  const v = t.map(pnlOf), w = v.filter(x => x > 0), l = v.filter(x => x < 0), gw = sum(w), gl = Math.abs(sum(l)), net = sum(v);
+  let eq = b0, peak = b0, dd = 0, ddp = 0;
+  v.forEach(x => { eq += x; if (eq > peak) peak = eq; const d = peak - eq; dd = Math.max(dd, d); if (peak > 0) ddp = Math.max(ddp, Math.min(100, d / peak * 100)); });
+  const days = {}; t.forEach(x => days[x.date] = (days[x.date] || 0) + pnlOf(x));
+  const dv = Object.values(days), green = dv.filter(x => x > 0).length;
+  const wr = w.length / v.length * 100, cn = green / dv.length * 100;
+  const pf = gl > 0 ? gw / gl : gw > 0 ? Infinity : null;
+  const rf = dd > 0 ? net / dd : net > 0 ? Infinity : null;
+  const aw = w.length && l.length ? (gw / w.length) / (gl / l.length) : w.length ? Infinity : l.length ? 0 : null;
+  const m = {
+    wr: {d: Math.round(wr) + "% (" + w.length + " of " + v.length + ")", s: cap(wr)},
+    pf: {d: pf == null ? "n/a" : num2(pf), s: pf == null ? null : cap(pf / 2 * 100)},
+    cn: {d: Math.round(cn) + "% (" + green + " of " + dv.length + ")", s: cap(cn)},
+    dd: {d: dd > 0 ? "-$" + fx(dd) + (ddp > 0 ? " (" + ddp.toFixed(1) + "%)" : "") : "$0.00", s: cap(100 - ddp * 2.5)},
+    rf: {d: rf == null ? "n/a" : num2(rf), s: rf == null ? null : cap(rf / 3 * 100)},
+    aw: {d: aw == null ? "n/a" : num2(aw), s: aw == null ? null : cap(aw / 2 * 100)}
+  };
+  const ss = Object.values(m).map(x => x.s).filter(x => x != null);
+  return {m, total: Math.round(sum(ss) / ss.length)};
+}
+
+/* radar like a trading scorecard: six axes, each 0 to 100 */
+function radarSvg(sc) {
+  const W = 280, H = 240, cx = 140, cy = 120, R = 66;
+  const ax = [["wr", "Win %"], ["pf", "Profit factor"], ["aw", "Avg win/loss"], ["rf", "Recovery factor"], ["dd", "Max drawdown"], ["cn", "Consistency"]];
+  const ang = k => (-90 + k * 60) * Math.PI / 180;
+  const pt = (k, f) => [cx + R * f * Math.cos(ang(k)), cy + R * f * Math.sin(ang(k))];
+  const fmt = a => a.map(v => v.toFixed(1)).join(",");
+  const poly = f => ax.map((_, k) => fmt(pt(k, f))).join(" ");
+  const grid = [.25, .5, .75, 1].map(f => `<polygon points="${poly(f)}" fill="none" stroke="var(--line)"/>`).join("") + ax.map((_, k) => { const [x, y] = pt(k, 1); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)"/>`; }).join("");
+  const val = ax.map(([k]) => (sc.m[k].s ?? 0) / 100);
+  const shape = `<polygon points="${val.map((f, k) => fmt(pt(k, f))).join(" ")}" fill="var(--acc)" fill-opacity=".28" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>` + val.map((f, k) => { const [x, y] = pt(k, f); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--panel)" stroke="var(--acc)" stroke-width="2"/>`; }).join("");
+  const labels = ax.map(([k, lb], i) => {
+    const c = Math.cos(ang(i)), sn = Math.sin(ang(i)), x = cx + (R + 10) * c, y = cy + (R + 10) * sn + (sn < -.9 ? -4 : sn > .9 ? 12 : 4);
+    const tip = SC.find(r => r[0] === k)[2] + ". Now: " + sc.m[k].d;
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${c > .3 ? "start" : c < -.3 ? "end" : "middle"}" font-size="12" fill="var(--mute)"><title>${esc(tip)}</title>${lb}</text>`;
+  }).join("");
+  return `<svg class="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall performance radar">${grid}${shape}${labels}</svg>`;
+}
 
 function render() {
   if (document.activeElement !== $("bal")) $("bal").value = balance().toFixed(2);
@@ -505,10 +566,10 @@ function render() {
     ["pd", '<div class="lb"><div class="pk">' + [7, 30, 90].map(k => `<button data-n="${k}" class="${k === n ? "on" : ""}" aria-label="${k} day PNL">${k}D</button>`).join("") + "</div></div>", stat(n)],
     ["lf", '<div class="lb"><span>Lifetime PNL</span></div>', stat(0)]
   ].map(([c, lb, s]) => `<div class="${c}">${lb}<b class="${cls(s.v)}">${money(s.v)}</b><small class="${cls(s.v)}">${pct(s.pc)}</small></div>`).join("");
-  const ct = known(trades), ws = ct.filter(x => x > 0), ls = ct.filter(x => x < 0);
-  const aw = ws.length ? sum(ws) / ws.length : null, al = ls.length ? sum(ls) / ls.length : null;
-  $("fr").innerHTML = ct.length ? `<i class="win">${aw == null ? "n/a" : money(aw)}</i> / <i class="loss">${al == null ? "n/a" : money(al)}</i>` : "n/a";
-  $("fn").textContent = aw != null && al != null ? "Ratio " + (aw / Math.abs(al)).toFixed(1) + " to 1, all closed trades" : "Needs at least one win and one loss";
+  const ct = known(trades), gw = sum(ct.filter(x => x > 0)), gl = Math.abs(sum(ct.filter(x => x < 0)));
+  const pfv = gl > 0 ? gw / gl : gw > 0 ? Infinity : null;
+  $("fr").innerHTML = pfv == null ? "n/a" : `<i class="${pfv >= 1 ? "win" : "loss"}">${pfv === Infinity ? "∞" : pfv.toFixed(2)}</i>`;
+  $("fn").textContent = pfv == null ? "Needs at least one win or one loss" : "$" + fx(gw) + " won, $" + fx(gl) + " lost, all closed trades";
 
   const y = mon.getFullYear(), m0 = mon.getMonth(), pre = y + "-" + pad(m0 + 1) + "-";
   const cl = trades.filter(t => t.date && t.date.startsWith(pre) && pnlOf(t) != null);
@@ -517,14 +578,21 @@ function render() {
   const pn = cl.map(pnlOf), net = sum(pn);
   $("mt").innerHTML = mon.toLocaleString(undefined, {month: "long", year: "numeric"}) + ' <small class="' + cls(pn.length ? net : null) + '">' + (pn.length ? money(net) : "") + "</small>";
 
-  const all = cfg.dm === "all", dp = (all ? trades.filter(t => pnlOf(t) != null) : cl).map(pnlOf);
-  const wins = dp.filter(v => v > 0).length, loss = dp.filter(v => v < 0).length, even = dp.length - wins - loss, tot = dp.length || 1;
-  const seg = [[wins, "var(--win)", "Wins: " + wins], [loss, "var(--loss)", "Losses: " + loss], [even, "var(--mute)", "Breakeven: " + even]];
-  const center = dp.length ? Math.round(wins / tot * 100) + "%" : "n/a";
-  $("dt").textContent = "Win rate, " + (all ? "all time" : mon.toLocaleString(undefined, {month: "long"}));
-  let acc = 0, arcs = "";
-  seg.forEach(([n, col]) => { if (n) { const w = n / tot * 100; arcs += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="${w} ${100 - w}" stroke-dashoffset="${25 - acc}"/>`; acc += w; } });
-  $("donut").innerHTML = `<svg viewBox="0 0 42 42" role="img" aria-label="Wins, losses and breakeven"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--none)" stroke-width="5"/>${arcs}<text x="21" y="21.5" text-anchor="middle" font-size="7" font-weight="700" fill="var(--ink)" font-family="Bricolage Grotesque,system-ui,sans-serif">${center}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="var(--mute)">${dp.length ? "win rate" : ""}</text></svg><div class="leg">${dp.length ? seg.map(([n, col, l]) => `<span><i style="background:${col}"></i>${esc(l)}</span>`).join("") : (all ? "No closed trades yet." : "No closed trades this month.")}</div>`;
+  const dm = ["all", "overall"].includes(cfg.dm) ? cfg.dm : "month", all = dm === "all";
+  if (dm === "overall") {
+    const sc = scoreOf(trades, cfg.start);
+    $("dt").textContent = "Overall";
+    $("donut").innerHTML = sc ? radarSvg(sc) + `<div class="gb"><div class="gt"><b>${sc.total}</b><small>out of 100</small></div><div class="gbar"><i style="left:${sc.total}%"></i></div><div class="gk">${[0, 20, 40, 60, 80, 100].map(n => `<span>${n}</span>`).join("")}</div></div>` : '<div class="leg">No closed trades yet.</div>';
+  } else {
+    const dp = (all ? trades.filter(t => pnlOf(t) != null) : cl).map(pnlOf);
+    const wins = dp.filter(v => v > 0).length, loss = dp.filter(v => v < 0).length, even = dp.length - wins - loss, tot = dp.length || 1;
+    const seg = [[wins, "var(--win)", "Wins: " + wins], [loss, "var(--loss)", "Losses: " + loss], [even, "var(--mute)", "Breakeven: " + even]];
+    const center = dp.length ? Math.round(wins / tot * 100) + "%" : "n/a";
+    $("dt").textContent = "Win rate, " + (all ? "all time" : mon.toLocaleString(undefined, {month: "long"}));
+    let acc = 0, arcs = "";
+    seg.forEach(([n, col]) => { if (n) { const w = n / tot * 100; arcs += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="${w} ${100 - w}" stroke-dashoffset="${25 - acc}"/>`; acc += w; } });
+    $("donut").innerHTML = `<svg viewBox="0 0 42 42" role="img" aria-label="Wins, losses and breakeven"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--none)" stroke-width="5"/>${arcs}<text x="21" y="21.5" text-anchor="middle" font-size="7" font-weight="700" fill="var(--ink)" font-family="Bricolage Grotesque,system-ui,sans-serif">${center}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="var(--mute)">${dp.length ? "win rate" : ""}</text></svg><div class="leg">${dp.length ? seg.map(([n, col, l]) => `<span><i style="background:${col}"></i>${esc(l)}</span>`).join("") : (all ? "No closed trades yet." : "No closed trades this month.")}</div>`;
+  }
 
   let h = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d => `<em>${d}</em>`).join("") + "<span></span>".repeat((mon.getDay() + 6) % 7);
   for (let i = 1, dim = new Date(y, m0 + 1, 0).getDate(); i <= dim; i++) {
