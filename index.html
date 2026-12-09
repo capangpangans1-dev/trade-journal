@@ -126,6 +126,11 @@ input,select,textarea{min-width:0}
 .gbar{position:relative;height:8px;border-radius:4px;margin:10px 0 6px;background:linear-gradient(90deg,var(--loss),#e6c02a 50%,var(--win))}
 .gbar i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
 .gk{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+#cv{padding:6px 9px;line-height:0}
+#cscope{margin-bottom:8px}
+#cscope button{padding:2px 12px}
+#cumchart svg{display:block;width:100%}
+#cumInfo{margin-top:6px;color:var(--mute);font-size:14px;min-height:21px}
 .sl{display:grid;gap:2px}
 .sl input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:30px;touch-action:pan-y}
 .tk{display:flex;justify-content:space-between}
@@ -162,9 +167,13 @@ label small{font-size:12px}
 <section class="two">
   <div class="donut"><div class="mh"><h2 id="dt">Win rate</h2><button id="dsw" aria-label="Switch view: all time, this month, overall" title="Switch view: all time, this month, overall"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/></svg></button></div><div id="donut"></div></div>
   <div>
-    <div class="mh"><h2 id="mt"></h2><button id="prev" aria-label="Previous month">&lt;</button><button id="next" aria-label="Next month">&gt;</button></div>
-    <div class="cal" id="cal"></div>
-    <div id="dayinfo"></div>
+    <div class="mh"><h2 id="mt"></h2><button id="prev" aria-label="Previous month">&lt;</button><button id="next" aria-label="Next month">&gt;</button><button id="cv" aria-label="Switch between calendar and cumulative P&amp;L"></button></div>
+    <div id="calwrap"><div class="cal" id="cal"></div><div id="dayinfo"></div></div>
+    <div id="cumwrap" hidden>
+      <div class="pk" id="cscope" role="group" aria-label="Cumulative P&amp;L range"><button data-s="month">Month</button><button data-s="all">All time</button></div>
+      <div id="cumchart"></div>
+      <div id="cumInfo"></div>
+    </div>
   </div>
 </section>
 
@@ -485,8 +494,12 @@ $("rows").addEventListener("click", edit);
 $("dayinfo").addEventListener("click", edit);
 $("cal").addEventListener("click", e => { const d = e.target.closest("[data-d]"); if (d) { sel = d.dataset.d; render(); } });
 $("dsw").onclick = () => { const o = ["all", "month", "overall"], now = ["all", "overall"].includes(cfg.dm) ? cfg.dm : "month"; cfg.dm = o[(o.indexOf(now) + 1) % o.length]; save(); render(); }; /* cycles: all time, this month, overall */
-$("prev").onclick = () => { mon.setMonth(mon.getMonth() - 1); sel = null; render(); };
-$("next").onclick = () => { mon.setMonth(mon.getMonth() + 1); sel = null; render(); };
+$("prev").onclick = () => { mon.setMonth(mon.getMonth() - 1); sel = null; selCum = null; render(); };
+$("next").onclick = () => { mon.setMonth(mon.getMonth() + 1); sel = null; selCum = null; render(); };
+$("cv").onclick = () => { cfg.cv = cfg.cv === "cum" ? "cal" : "cum"; selCum = null; save(); render(); };
+$("cscope").addEventListener("click", e => { const b = e.target.closest("[data-s]"); if (b) { cfg.cs = b.dataset.s; selCum = null; save(); render(); } });
+$("cumchart").addEventListener("click", e => { const c = e.target.closest("[data-i]"); if (c) { selCum = +c.dataset.i; render(); } });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (cfg.cv === "cum") render(); }, 150); });
 $("bal").addEventListener("change", () => {
   const v = num("bal");
   if (v != null) { cfg.start = v - sum(known(trades)); save(); }
@@ -526,6 +539,48 @@ function scoreOf(list, b0) {
   };
   const ss = Object.values(m).map(x => x.s).filter(x => x != null);
   return {m, total: Math.round(sum(ss) / ss.length)};
+}
+
+/* cumulative P&L: running total by trading day */
+const ICON_CAL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+const ICON_CHART = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>';
+let selCum = null;
+const fmtDay = d => new Date(d + "T00:00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"});
+function cumDays(list) {
+  const by = {}; list.forEach(t => { by[t.date] = (by[t.date] || 0) + pnlOf(t); });
+  let c = 0; return Object.keys(by).sort().map(d => ({d, net: +by[d].toFixed(2), cum: (c = +(c + by[d]).toFixed(2))}));
+}
+const niceStep = x => { const p = Math.pow(10, Math.floor(Math.log10(x))), f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+function cumSvg(days, month, dim, W) {
+  const H = 230, L = 54, RR = 16, T = 14, B = 26, iw = W - L - RR, ih = H - T - B;
+  const t0 = month ? 0 : Date.parse(days[0].d) - 864e5;
+  const vOf = d => month ? +d.slice(8, 10) : (Date.parse(d) - t0) / 864e5; /* 0 is the starting point before the first trade */
+  const tSpan = month ? dim : Math.max(1, vOf(days[days.length - 1].d));
+  const X = v => L + v / tSpan * iw;
+  const vals = [0, ...days.map(p => p.cum)], lo0 = Math.min(...vals), hi0 = Math.max(...vals);
+  const step = niceStep(((hi0 - lo0) || 1) / 4);
+  const lo = Math.floor(lo0 / step + 1e-9) * step; let hi = Math.ceil(hi0 / step - 1e-9) * step; if (hi <= lo) hi = lo + step;
+  const Y = v => T + (hi - v) / (hi - lo) * ih, y0 = Y(0);
+  const fmtAx = v => (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString(undefined, {maximumFractionDigits: step < 1 ? 2 : 0});
+  const n = Math.round((hi - lo) / step); let grid = "", yl = "";
+  for (let i = 0; i <= n; i++) { const v = lo + i * step, y = Y(v).toFixed(1); grid += `<line x1="${L}" x2="${W - RR}" y1="${y}" y2="${y}" stroke="var(--line)"/>`; yl += `<text x="${L - 8}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--mute)">${fmtAx(v)}</text>`; }
+  const pts = [{v: 0, cum: 0}, ...days.map((p, i) => ({v: vOf(p.d), cum: p.cum, i}))];
+  const line = pts.map((p, k) => (k ? "L" : "M") + X(p.v).toFixed(1) + "," + Y(p.cum).toFixed(1)).join(" ");
+  const area = line + ` L${X(pts[pts.length - 1].v).toFixed(1)},${y0.toFixed(1)} L${X(0).toFixed(1)},${y0.toFixed(1)} Z`;
+  const z = Math.max(0, Math.min(1, (y0 - T) / ih)).toFixed(4);
+  const grad = `<linearGradient id="cumg" gradientUnits="userSpaceOnUse" x1="0" y1="${T}" x2="0" y2="${T + ih}"><stop offset="0" style="stop-color:var(--win)"/><stop offset="${z}" style="stop-color:var(--win)"/><stop offset="${z}" style="stop-color:var(--loss)"/><stop offset="1" style="stop-color:var(--loss)"/></linearGradient>`;
+  const many = days.length > 45;
+  const dots = pts.slice(1).map(p => {
+    const on = p.i === selCum, last = p.i === days.length - 1;
+    if (many && !on && !last) return "";
+    const cx = X(p.v).toFixed(1), cy = Y(p.cum).toFixed(1), col = p.cum >= 0 ? "var(--win)" : "var(--loss)";
+    return `<circle cx="${cx}" cy="${cy}" r="${on ? 5.5 : 3.6}" fill="${on ? "var(--ink)" : "var(--panel)"}" stroke="${col}" stroke-width="2"/>` + (many ? "" : `<circle cx="${cx}" cy="${cy}" r="11" fill="transparent" data-i="${p.i}" style="cursor:pointer"/>`);
+  }).join("");
+  let ticks = [];
+  if (month) { ticks = [1, 8, 15, 22, 29].filter(d => d <= dim).map(d => [d, String(d)]); if (dim - ticks[ticks.length - 1][0] >= 3) ticks.push([dim, String(dim)]); }
+  else { const seen = new Set(); [0, 1, 2, 3].forEach(k => { const v = Math.round(k * tSpan / 3), lb = fmtDay(new Date(t0 + v * 864e5).toISOString().slice(0, 10)); if (!seen.has(lb)) { seen.add(lb); ticks.push([v, lb]); } }); }
+  const xl = ticks.map(([v, lb]) => `<text x="${X(v).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--mute)">${lb}</text>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cumulative profit and loss"><defs>${grad}</defs>${grid}<line x1="${L}" x2="${W - RR}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="var(--mute)" stroke-dasharray="4 4"/><path d="${area}" fill="url(#cumg)" fill-opacity=".16"/><path d="${line}" fill="none" stroke="url(#cumg)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}${yl}${xl}</svg>`;
 }
 
 /* radar like a trading scorecard: six axes, each 0 to 100 */
@@ -619,6 +674,25 @@ function render() {
   }).join("") || '<tr><td colspan="11" class="empty">No trades yet. Select New trade, or use the calculator and Log this trade.</td></tr>';
   const L = ["Date","Pair","Side","Lots","Margin","Entry","SL","TP","Exit","P&L","Reason"];
   document.querySelectorAll("#rows tr[data-id]").forEach(tr => [...tr.children].forEach((td, i) => td.dataset.l = L[i]));
+
+  /* calendar or cumulative P&L */
+  const cv = cfg.cv === "cum", scope = cfg.cs === "all" ? "all" : "month";
+  $("calwrap").hidden = cv; $("cumwrap").hidden = !cv;
+  $("cv").innerHTML = cv ? ICON_CAL : ICON_CHART;
+  $("cv").title = cv ? "Show calendar" : "Show cumulative P&L";
+  $("prev").hidden = $("next").hidden = cv && scope === "all";
+  if (cv) {
+    document.querySelectorAll("#cscope button").forEach(b => b.classList.toggle("on", b.dataset.s === scope));
+    const list = trades.filter(t => t.date && pnlOf(t) != null && (scope === "all" || t.date.startsWith(pre))), days = cumDays(list);
+    $("mt").innerHTML = "Cumulative P&amp;L <small>" + (scope === "all" ? "all time" : mon.toLocaleString(undefined, {month: "long", year: "numeric"})) + "</small>";
+    if (!days.length) { $("cumchart").innerHTML = '<div class="empty">' + (scope === "all" ? "No closed trades yet." : "No closed trades this month.") + "</div>"; $("cumInfo").textContent = ""; }
+    else {
+      if (selCum != null && !days[selCum]) selCum = null;
+      $("cumchart").innerHTML = cumSvg(days, scope === "month", new Date(y, m0 + 1, 0).getDate(), Math.max(260, Math.floor($("cumchart").clientWidth) || 560));
+      const tot = days[days.length - 1].cum, c = selCum != null ? days[selCum] : null;
+      $("cumInfo").innerHTML = c ? `${fmtDay(c.d)}: day <span class="${cls(c.net)}">${money(c.net)}</span>, total <span class="${cls(c.cum)}">${money(c.cum)}</span>` : `Net <span class="${cls(tot)}">${money(tot)}</span> from ${list.length} trade${list.length === 1 ? "" : "s"}. Tap a dot for that day.`;
+    }
+  }
 }
 
 /* backup */
