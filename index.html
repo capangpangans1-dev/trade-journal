@@ -172,7 +172,7 @@ label small{font-size:12px}
     <div class="mh"><h2 id="mt"></h2><button id="prev" aria-label="Previous month">&lt;</button><button id="next" aria-label="Next month">&gt;</button><button id="cv" aria-label="Switch between calendar and cumulative P&amp;L"></button></div>
     <div id="calwrap"><div class="cal" id="cal"></div><div id="dayinfo"></div></div>
     <div id="cumwrap" hidden>
-      <div class="cr"><div class="pk" id="cscope" role="group" aria-label="Cumulative P&amp;L range"><button data-s="month">Month</button><button data-s="all">All time</button></div><div class="pk" id="czoom" role="group" aria-label="Zoom the chart"><button data-z="out" aria-label="Zoom out" title="Zoom out">−</button><button data-z="in" aria-label="Zoom in" title="Zoom in">+</button><button data-z="fit" title="Show everything">Fit</button></div></div>
+      <div class="cr"><div class="pk" id="cscope" role="group" aria-label="Cumulative P&amp;L range"><button data-s="month">Month</button><button data-s="all">All time</button></div><div class="pk" id="czoom" role="group" aria-label="Zoom the chart"><button data-z="out" aria-label="Zoom out" title="Zoom out">−</button><button data-z="in" aria-label="Zoom in" title="Zoom in">+</button></div></div>
       <div id="cumchart"></div>
       <div id="cumInfo"></div>
     </div>
@@ -616,7 +616,6 @@ function cumSvg(days, month, dim, W) {
 function drawCum() {
   if (!cumCtx) return;
   $("cumchart").innerHTML = cumSvg(cumCtx.days, cumCtx.month, cumCtx.dim, Math.max(260, Math.floor($("cumchart").clientWidth) || 560));
-  $("czoom").querySelector('[data-z="fit"]').disabled = !cumWin;
 }
 const curWin = () => cumWin || [0, cumLay.tSpan];
 function setWin(a, b) {
@@ -729,13 +728,13 @@ function render() {
     document.querySelectorAll("#cscope button").forEach(b => b.classList.toggle("on", b.dataset.s === scope));
     const list = trades.filter(t => t.date && pnlOf(t) != null && (scope === "all" || t.date.startsWith(pre))), days = cumDays(list);
     $("mt").innerHTML = "Cumulative P&amp;L <small>" + (scope === "all" ? "all time" : mon.toLocaleString(undefined, {month: "long", year: "numeric"})) + "</small>";
-    if (!days.length) { cumCtx = null; cumLay = null; $("czoom").querySelector('[data-z="fit"]').disabled = true; $("cumchart").innerHTML = '<div class="empty">' + (scope === "all" ? "No closed trades yet." : "No closed trades this month.") + "</div>"; $("cumInfo").textContent = ""; }
+    if (!days.length) { cumCtx = null; cumLay = null; $("cumchart").innerHTML = '<div class="empty">' + (scope === "all" ? "No closed trades yet." : "No closed trades this month.") + "</div>"; $("cumInfo").textContent = ""; }
     else {
       if (selCum != null && !days[selCum]) selCum = null;
       const key = scope + "|" + (scope === "all" ? "" : pre); if (key !== cumKey) { cumKey = key; cumWin = null; }
       cumCtx = {days, month: scope === "month", dim: new Date(y, m0 + 1, 0).getDate()}; drawCum();
       const tot = days[days.length - 1].cum, c = selCum != null ? days[selCum] : null;
-      $("cumInfo").innerHTML = c ? `${fmtDay(c.d)}: day <span class="${cls(c.net)}">${money(c.net)}</span>, total <span class="${cls(c.cum)}">${money(c.cum)}</span>` : `Net <span class="${cls(tot)}">${money(tot)}</span> from ${list.length} trade${list.length === 1 ? "" : "s"}. Tap a dot for that day.`;
+      $("cumInfo").innerHTML = c ? `${fmtDay(c.d)}: day <span class="${cls(c.net)}">${money(c.net)}</span>, total <span class="${cls(c.cum)}">${money(c.cum)}</span>` : `Net <span class="${cls(tot)}">${money(tot)}</span> from ${list.length} trade${list.length === 1 ? "" : "s"}.`;
     }
   }
 }
