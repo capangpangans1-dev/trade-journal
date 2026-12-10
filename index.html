@@ -151,6 +151,13 @@ small.err{color:var(--loss)}
 button:disabled{opacity:.45;cursor:not-allowed}
 .bar b{min-width:68px;text-align:right;font:700 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
 label small{font-size:12px}
+.fl{display:flex;gap:8px;margin-top:8px}
+.fl button{padding:4px 14px;font-size:13px}
+table.sm{min-width:0}
+.dp{color:var(--acc)}
+@media(min-width:641px){#fdlg{width:min(440px,96vw)}}
+.bw{display:flex;align-items:baseline;gap:8px}
+.bw #bal{width:auto;flex:1}
 </style>
 </head>
 <body>
@@ -161,7 +168,7 @@ label small{font-size:12px}
 </header>
 
 <div class="money">
-  <div><span>My balance</span><input id="bal" type="number" step="any" inputmode="decimal" aria-label="Balance"></div>
+  <div><span>My balance</span><div class="bw"><input id="bal" type="text" inputmode="decimal" aria-label="Balance in USD"><span>USD</span></div><div class="fl"><button id="dep">Deposit</button><button id="wd">Withdraw</button></div></div>
   <div><span>Profit factor</span><b class="big" id="fr"></b><small id="fn"></small></div>
 </div>
 <div class="pnl" id="pnl"></div>
@@ -185,6 +192,16 @@ label small{font-size:12px}
     <table>
       <thead><tr><th>Date</th><th>Pair</th><th>Side</th><th>Lots</th><th>Margin</th><th>Entry</th><th>SL</th><th>TP</th><th>Exit</th><th>P&amp;L</th><th>Reason</th></tr></thead>
       <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Deposits and withdrawals</h2>
+  <div class="scroll">
+    <table class="sm">
+      <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Note</th></tr></thead>
+      <tbody id="frows"></tbody>
     </table>
   </div>
 </section>
@@ -272,6 +289,23 @@ label small{font-size:12px}
 </form>
 </dialog>
 
+<dialog id="fdlg">
+<form id="ff" method="dialog">
+  <h2 id="fttl">Deposit</h2>
+  <div class="g">
+    <div class="seg wide" id="ftype" role="group" aria-label="Transaction type"><button type="button" data-u="dep">Deposit</button><button type="button" data-u="wd">Withdraw</button></div>
+    <label>Date<input type="date" id="fdate" required></label>
+    <label>Amount (USD)<input type="number" step="any" id="famt" inputmode="decimal" required><small id="fv"></small></label>
+    <label class="wide">Note<input type="text" id="fnote" placeholder="Optional, for example: top up from bank"></label>
+  </div>
+  <div class="acts">
+    <button type="button" class="dng" id="fdel">Delete</button>
+    <button type="button" id="fcancel">Cancel</button>
+    <button class="pri" type="submit" id="fsave">Save</button>
+  </div>
+</form>
+</dialog>
+
 <script>
 const KEY = "tradeJournal.v1", $ = id => document.getElementById(id);
 const N = ["entry","atr","mult","rr","sl","tp","acct","margin","lev","exit","pnl","fee"];
@@ -286,10 +320,10 @@ const snapLots = x => +(Math.floor(x / LOT_STEP + 1e-9) * LOT_STEP).toFixed(6); 
 const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
 let drag = false; /* true while the slider is being dragged */
-let trades = [], cfg = {start:1000, risk:1, mult:1.5, rr:2, pr:30}, cur = null, sel = null, calcRes = {};
+let trades = [], flows = [], cfg = {start:1000, risk:1, mult:1.5, rr:2, pr:30}, cur = null, sel = null, calcRes = {}, fcur = null, ftp = "dep";
 let mon = new Date(); mon.setDate(1); mon.setHours(0, 0, 0, 0);
-try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) { trades = d.trades || []; Object.assign(cfg, d.cfg); } } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({trades, cfg})); } catch (e) { alert("Could not save to browser storage. Export a backup instead."); } };
+try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) { trades = d.trades || []; flows = d.flows || []; Object.assign(cfg, d.cfg); } } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({trades, flows, cfg})); } catch (e) { alert("Could not save to browser storage. Export a backup instead."); } };
 const p = x => +x.toPrecision(7);
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -322,13 +356,16 @@ const grossOf = t => {
   const r = rOf(t); return r != null && t.acct != null && t.risk != null ? r * t.acct * t.risk / 100 : null; /* older trades */
 };
 const pnlOf = t => { const g = grossOf(t); return g == null ? null : g - (t.fee || 0); };
-const fx = v => Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fx = v => Math.abs(v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}); /* always 10,000.00 style, whatever the device language */
+const fm = v => (v <= -0.005 ? "-" : "") + fx(v); /* same with a minus sign, for the balance box */
 const money = v => v == null ? "n/a" : (v > 0 ? "+" : v < 0 ? "-" : "") + "$" + fx(v);
-const short = v => (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(Math.round(v));
+const short = v => (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(Math.round(v)).toLocaleString("en-US");
 const cls = v => v == null ? "" : v > 0 ? "win" : v < 0 ? "loss" : "";
 const sum = a => a.reduce((x, y) => x + y, 0);
 const known = a => a.map(pnlOf).filter(x => x != null);
-const balance = () => cfg.start + sum(known(trades));
+const flowOf = f => f.type === "wd" ? -f.amt : f.amt; /* deposits add to the balance, withdrawals take away */
+const flowSum = () => sum(flows.map(flowOf));
+const balance = () => cfg.start + sum(known(trades)) + flowSum();
 
 /* calculator: leverage and lots in, required margin and risk out */
 function calc(src) {
@@ -520,9 +557,10 @@ $("cumchart").addEventListener("dblclick", () => { cumWin = null; drawCum(); });
   addEventListener("pointerup", up); addEventListener("pointercancel", up);
 })();
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (cfg.cv === "cum") render(); }, 150); });
+$("bal").addEventListener("blur", () => { $("bal").value = fm(balance()); });
 $("bal").addEventListener("change", () => {
-  const v = num("bal");
-  if (v != null) { cfg.start = v - sum(known(trades)); save(); }
+  const t = $("bal").value.replace(/,/g, "").trim(), v = t === "" || isNaN(+t) ? null : +t; /* the box shows commas, so take them out before reading the number */
+  if (v != null) { cfg.start = v - sum(known(trades)) - flowSum(); save(); }
   render();
 });
 
@@ -542,7 +580,8 @@ function scoreOf(list, b0) {
   if (!t.length) return null;
   const v = t.map(pnlOf), w = v.filter(x => x > 0), l = v.filter(x => x < 0), gw = sum(w), gl = Math.abs(sum(l)), net = sum(v);
   let eq = b0, peak = b0, dd = 0, ddp = 0;
-  v.forEach(x => { eq += x; if (eq > peak) peak = eq; const d = peak - eq; dd = Math.max(dd, d); if (peak > 0) ddp = Math.max(ddp, Math.min(100, d / peak * 100)); });
+  /* deposits and withdrawals move the balance and its peak together, so they never count as profit or drawdown */
+  [...flows.map(f => ({d: f.date || "", f: flowOf(f)})), ...t.map(x => ({d: x.date || "", v: pnlOf(x)}))].sort((a, b) => a.d.localeCompare(b.d)).forEach(x => { if (x.f != null) { eq += x.f; peak += x.f; return; } eq += x.v; if (eq > peak) peak = eq; const d = peak - eq; dd = Math.max(dd, d); if (peak > 0) ddp = Math.max(ddp, Math.min(100, d / peak * 100)); });
   const days = {}; t.forEach(x => days[x.date] = (days[x.date] || 0) + pnlOf(x));
   const dv = Object.values(days), green = dv.filter(x => x > 0).length;
   const wr = w.length / v.length * 100, cn = green / dv.length * 100;
@@ -590,7 +629,7 @@ function cumSvg(days, month, dim, W) {
   const step = niceStep(((hi0 - lo0) || 1) / 4);
   const lo = Math.floor(lo0 / step + 1e-9) * step; let hi = Math.ceil(hi0 / step - 1e-9) * step; if (hi <= lo) hi = lo + step;
   const Y = v => T + (hi - v) / (hi - lo) * ih, y0 = Y(0), yb = Math.max(T, Math.min(T + ih, y0));
-  const fmtAx = v => (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString(undefined, {maximumFractionDigits: step < 1 ? 2 : 0});
+  const fmtAx = v => (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-US", {maximumFractionDigits: step < 1 ? 2 : 0});
   const n = Math.round((hi - lo) / step); let grid = "", yl = "";
   for (let i = 0; i <= n; i++) { const v = lo + i * step, y = Y(v).toFixed(1); grid += `<line x1="${L}" x2="${W - RR}" y1="${y}" y2="${y}" stroke="var(--line)"/>`; yl += `<text x="${L - 8}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--mute)">${fmtAx(v)}</text>`; }
   const zero = y0 >= T - 1 && y0 <= T + ih + 1 ? `<line x1="${L}" x2="${W - RR}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="var(--mute)" stroke-dasharray="4 4"/>` : "";
@@ -648,14 +687,14 @@ function radarSvg(sc) {
 }
 
 function render() {
-  if (document.activeElement !== $("bal")) $("bal").value = balance().toFixed(2);
+  if (document.activeElement !== $("bal")) $("bal").value = fm(balance());
   const end = new Date(); end.setHours(0, 0, 0, 0);
   /* PNL tiles: Today, one switchable period (7D / 30D / 90D) and Lifetime. % = PNL / balance at the start of that period */
   const stat = n => {
     let lo = "", hi = "9999-12-31";
     if (n) { const s0 = new Date(end); s0.setDate(end.getDate() - n + 1); lo = ymd(s0); hi = ymd(end); }
     const per = known(trades.filter(t => (t.date || "") >= lo && (t.date || "") <= hi)), v = sum(per);
-    const b0 = cfg.start + sum(known(trades.filter(t => (t.date || "") < lo)));
+    const b0 = cfg.start + sum(known(trades.filter(t => (t.date || "") < lo))) + (lo ? sum(flows.filter(f => (f.date || "") <= lo).map(flowOf)) : 0); /* deposits and withdrawals up to the first day count in the starting balance */
     return {per, v, pc: b0 > 0 ? v / b0 * 100 : null};
   };
   const pct = x => x == null ? "n/a" : (x > 0 ? "+" : x < 0 ? "-" : "") + Math.abs(x).toFixed(2) + "%";
@@ -717,6 +756,10 @@ function render() {
   }).join("") || '<tr><td colspan="11" class="empty">No trades yet. Select New trade, or use the calculator and Log this trade.</td></tr>';
   const L = ["Date","Pair","Side","Lots","Margin","Entry","SL","TP","Exit","P&L","Reason"];
   document.querySelectorAll("#rows tr[data-id]").forEach(tr => [...tr.children].forEach((td, i) => td.dataset.l = L[i]));
+  $("frows").innerHTML = [...flows].sort((x, y) => (y.date || "").localeCompare(x.date || "")).map(f => {
+    const v = flowOf(f);
+    return `<tr data-fid="${esc(f.id)}"><td data-l="Date">${esc(f.date)}</td><td data-l="Type">${f.type === "wd" ? "Withdraw" : "Deposit"}</td><td data-l="Amount" class="${v > 0 ? "dp" : ""}">${money(v)}</td><td class="why"${f.note ? ' data-l="Note"' : ""}>${esc(f.note)}</td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="empty">No deposits or withdrawals yet. Select Deposit or Withdraw under your balance.</td></tr>';
 
   /* calendar or cumulative P&L */
   const cv = cfg.cv === "cum", scope = cfg.cs === "all" ? "all" : "month";
@@ -739,10 +782,51 @@ function render() {
   }
 }
 
+/* deposits and withdrawals */
+function fcheck() {
+  const a = num("famt"), cf = flows.find(f => f.id === fcur), avail = balance() - (cf ? flowOf(cf) : 0);
+  const msg = a == null ? "" : !(a > 0) ? "Amount must be above 0" : ftp === "wd" && a > avail + 1e-9 ? "Not enough balance. You have $" + fx(avail) : "";
+  $("famt").classList.toggle("bad", !!msg);
+  $("fv").className = msg ? "err" : "";
+  $("fv").textContent = msg || (a > 0 ? "Balance after: $" + fx(ftp === "wd" ? avail - a : avail + a) : "");
+  $("fsave").disabled = !!msg;
+}
+function setFType(t) {
+  ftp = t; setSeg($("ftype"), t);
+  $("fttl").textContent = fcur ? "Edit transaction" : t === "wd" ? "Withdraw" : "Deposit";
+  fcheck();
+}
+function openFlow(f, t) {
+  fcur = f ? f.id : null;
+  $("fdate").value = f ? f.date : ymd(new Date());
+  $("famt").value = f ? f.amt : "";
+  $("fnote").value = f ? f.note || "" : "";
+  $("fdel").hidden = !f;
+  setFType(f ? f.type : t);
+  $("fdlg").showModal();
+}
+$("dep").onclick = () => openFlow(null, "dep");
+$("wd").onclick = () => openFlow(null, "wd");
+$("ftype").addEventListener("click", e => { const u = e.target.dataset.u; if (u) setFType(u); });
+$("famt").addEventListener("input", fcheck);
+$("fcancel").onclick = () => $("fdlg").close();
+$("fdel").onclick = () => { if (confirm("Delete this transaction? This cannot be undone.")) { flows = flows.filter(f => f.id !== fcur); save(); $("fdlg").close(); render(); } };
+$("frows").addEventListener("click", e => { const el = e.target.closest("[data-fid]"); if (el) openFlow(flows.find(f => f.id === el.dataset.fid)); });
+$("ff").addEventListener("submit", ev => {
+  ev.preventDefault();
+  fcheck();
+  const a = num("famt");
+  if ($("fsave").disabled || !(a > 0)) return;
+  const f = {id: fcur || Date.now().toString(36), date: $("fdate").value, type: ftp, amt: a, note: $("fnote").value.trim()};
+  const i = flows.findIndex(x => x.id === f.id);
+  if (i < 0) flows.push(f); else flows[i] = f;
+  save(); $("fdlg").close(); render();
+});
+
 /* backup */
 $("exp").onclick = () => {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({trades, cfg}, null, 1)], {type: "application/json"}));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({trades, flows, cfg}, null, 1)], {type: "application/json"}));
   a.download = "trade-journal.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -754,7 +838,7 @@ $("file").onchange = e => {
     try {
       const d = JSON.parse(rd.result), arr = Array.isArray(d) ? d : d.trades;
       if (!Array.isArray(arr)) throw new Error("bad file");
-      if (confirm("Replace your current journal with " + arr.length + " imported trades?")) { trades = arr; if (d.cfg) Object.assign(cfg, d.cfg); save(); render(); }
+      if (confirm("Replace your current journal with " + arr.length + " imported trades?")) { trades = arr; flows = Array.isArray(d.flows) ? d.flows : []; if (d.cfg) Object.assign(cfg, d.cfg); save(); render(); }
     } catch (err) { alert("That file is not a valid journal export. Choose a JSON file exported from this page."); }
     e.target.value = "";
   };
