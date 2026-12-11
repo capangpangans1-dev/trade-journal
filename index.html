@@ -158,6 +158,8 @@ table.sm{min-width:0}
 @media(min-width:641px){#fdlg{width:min(440px,96vw)}}
 .bw{display:flex;align-items:baseline;gap:8px}
 .bw #bal{width:auto;flex:1}
+.nt{color:var(--mute);white-space:normal;max-width:240px}
+@media(max-width:640px){td.nt{grid-column:1/-1;max-width:none}td.nt:empty{display:none}}
 </style>
 </head>
 <body>
@@ -758,7 +760,7 @@ function render() {
   document.querySelectorAll("#rows tr[data-id]").forEach(tr => [...tr.children].forEach((td, i) => td.dataset.l = L[i]));
   $("frows").innerHTML = [...flows].sort((x, y) => (y.date || "").localeCompare(x.date || "")).map(f => {
     const v = flowOf(f);
-    return `<tr data-fid="${esc(f.id)}"><td data-l="Date">${esc(f.date)}</td><td data-l="Type">${f.type === "wd" ? "Withdraw" : "Deposit"}</td><td data-l="Amount" class="${v > 0 ? "dp" : ""}">${money(v)}</td><td class="why"${f.note ? ' data-l="Note"' : ""}>${esc(f.note)}</td></tr>`;
+    return `<tr data-fid="${esc(f.id)}"><td data-l="Date">${esc(f.date)}</td><td data-l="Type">${f.type === "wd" ? "Withdraw" : "Deposit"}</td><td data-l="Amount" class="${v > 0 ? "dp" : ""}">${money(v)}</td><td class="nt"${f.note ? ' data-l="Note"' : ""}>${esc(f.note)}</td></tr>`;
   }).join("") || '<tr><td colspan="4" class="empty">No deposits or withdrawals yet. Select Deposit or Withdraw under your balance.</td></tr>';
 
   /* calendar or cumulative P&L */
