@@ -731,14 +731,14 @@ function render() {
     const seg = [[wins, "var(--win)", "Wins: " + wins], [loss, "var(--loss)", "Losses: " + loss], [even, "var(--mute)", "Breakeven: " + even]];
     const center = dp.length ? Math.round(wins / tot * 100) + "%" : "n/a";
     $("dt").textContent = "Win rate, " + (all ? "all time" : mon.toLocaleString(undefined, {month: "long"}));
-    /* thinner ring, rounded segment ends and a small gap between segments (green stays green, red stays red) */
-    const SW = 3.6, GAP = 2.2, used = seg.filter(x => x[0]).length;
+    /* thin ring with the colors joined end to end, no gaps (green stays green, red stays red) */
+    const SW = 3.6, used = seg.filter(x => x[0]).length;
     let acc = 0, arcs = "";
     seg.forEach(([n, col]) => {
       if (!n) return;
-      const w = n / tot * 100, dl = Math.max(.01, w - GAP - SW); /* dash length; the period stays 100 so it wraps past 3 o'clock */
+      const w = n / tot * 100, dl = Math.min(100, w + .3); /* dash length, a hair longer so no seam shows between colors; the period stays 100 so it wraps past 3 o'clock */
       if (used === 1) arcs += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="${SW}" stroke-dasharray="100 0" stroke-dashoffset="25"/>`;
-      else arcs += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="${SW}" stroke-linecap="round" stroke-dasharray="${dl.toFixed(3)} ${(100 - dl).toFixed(3)}" stroke-dashoffset="${(25 - acc - GAP / 2 - SW / 2).toFixed(3)}"/>`;
+      else arcs += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="${SW}" stroke-dasharray="${dl.toFixed(3)} ${(100 - dl).toFixed(3)}" stroke-dashoffset="${(25 - acc).toFixed(3)}"/>`;
       acc += w;
     });
     $("donut").innerHTML = `<svg viewBox="0 0 42 42" role="img" aria-label="Wins, losses and breakeven"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--none)" stroke-width="3.6"/>${arcs}<text x="21" y="21.5" text-anchor="middle" font-size="7" font-weight="700" fill="var(--ink)" font-family="Bricolage Grotesque,system-ui,sans-serif">${center}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="var(--mute)">${dp.length ? "win rate" : ""}</text></svg><div class="leg">${dp.length ? seg.map(([n, col, l]) => `<span><i style="background:${col}"></i>${esc(l)}</span>`).join("") : (all ? "No closed trades yet." : "No closed trades this month.")}</div>`;
