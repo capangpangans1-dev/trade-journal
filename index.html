@@ -157,11 +157,26 @@ table.sm{min-width:0}
 .dp{color:var(--acc)}
 @media(min-width:641px){#fdlg{width:min(440px,96vw)}}
 .bw{display:flex;align-items:baseline;gap:8px}
-.bw #bal{width:auto;flex:1}
+.bw{min-width:0}
+.bw #bal{width:0;min-width:0;flex:1}
+.money>div{min-width:0}
 .nt{color:var(--mute);white-space:normal;max-width:240px}
 @media(max-width:640px){td.nt{grid-column:1/-1;max-width:none}td.nt:empty{display:none}}
 #ff .g{align-items:start}
 #ff input{height:40px}
+@media(max-width:640px){
+ .fl button{flex:1}
+ .pk button{min-height:38px}
+ .pnl .pd{grid-template-columns:1fr auto;column-gap:12px;align-items:center}
+ .pnl .pd .lb{grid-row:1/3}
+ .pnl .pd b,.pnl .pd small{grid-column:2;text-align:right}
+ tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+ td.why{grid-column:2/-1}
+ footer p{flex-basis:100%}
+ footer button{flex:1}
+ #fdlg{height:fit-content;margin:auto 0 0;border-radius:14px 14px 0 0}
+}
+@media(max-width:359px){tbody tr{grid-template-columns:1fr 1fr}td.why{grid-column:1/-1}}
 </style>
 </head>
 <body>
