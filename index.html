@@ -176,6 +176,10 @@ table.sm{min-width:0}
  footer button{flex:1}
  #fdlg{height:fit-content;margin:auto 0 0;border-radius:14px 14px 0 0}
 }
+#kb{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:8px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#kb[hidden]{display:none}
+#kb button{flex:1;min-height:40px}
+#kb .pri{flex:1.3}
 @media(max-width:359px){tbody tr{grid-template-columns:1fr 1fr}td.why{grid-column:1/-1}}
 </style>
 </head>
@@ -324,6 +328,8 @@ table.sm{min-width:0}
   </div>
 </form>
 </dialog>
+
+<div id="kb" hidden><button type="button" data-k="prev">&lsaquo; Prev</button><button type="button" data-k="next">Next &rsaquo;</button><button type="button" class="pri" data-k="done">Done</button></div>
 
 <script>
 const KEY = "tradeJournal.v1", $ = id => document.getElementById(id);
@@ -840,6 +846,45 @@ $("ff").addEventListener("submit", ev => {
   const i = flows.findIndex(x => x.id === f.id);
   if (i < 0) flows.push(f); else flows[i] = f;
   save(); $("fdlg").close(); render();
+});
+
+/* phone keyboard: the number keypad has no Enter key, so a Prev / Next / Done bar shows above it, and Enter moves to the next box */
+const FIELD = "input[type=number],input[type=text],input[type=url],textarea";
+const fieldsIn = c => [...c.querySelectorAll(FIELD)].filter(x => !x.readOnly && !x.disabled);
+const fieldsOf = el => { const c = el.closest("dialog, #cp"); return c ? fieldsIn(c) : [el]; };
+["dlg", "fdlg", "cp"].forEach(id => { const l = fieldsIn($(id)); l.forEach((x, i) => { if (x.tagName === "INPUT") x.setAttribute("enterkeyhint", i < l.length - 1 ? "next" : "done"); }); });
+$("bal").setAttribute("enterkeyhint", "done");
+const kb = $("kb"), vv = window.visualViewport, touch = matchMedia("(pointer:coarse)");
+let lastEl = null;
+function kbPlace() {
+  const el = document.activeElement, on = touch.matches && el && el.matches && el.matches(FIELD) && !el.readOnly;
+  if (on) {
+    lastEl = el;
+    const host = el.closest("dialog") || document.body; /* inside the open form, so it shows above it */
+    if (kb.parentNode !== host) host.appendChild(kb);
+    kb.style.bottom = (vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0) + "px"; /* sits right on top of the keyboard */
+    const l = fieldsOf(el), i = l.indexOf(el);
+    kb.querySelector('[data-k="prev"]').disabled = i <= 0;
+    kb.querySelector('[data-k="next"]').disabled = i < 0 || i >= l.length - 1;
+  }
+  kb.hidden = !on;
+}
+document.addEventListener("focusin", e => { kbPlace(); const el = e.target; if (touch.matches) setTimeout(() => { if (document.activeElement === el && el.scrollIntoView) el.scrollIntoView({block: "center", behavior: "smooth"}); }, 300); });
+document.addEventListener("focusout", () => setTimeout(kbPlace, 150));
+if (vv) { vv.addEventListener("resize", kbPlace); vv.addEventListener("scroll", kbPlace); }
+kb.addEventListener("mousedown", e => e.preventDefault()); /* keep the keyboard open while tapping the bar */
+kb.addEventListener("click", e => {
+  const k = e.target.dataset.k, el = lastEl; if (!k || !el) return;
+  if (k === "done") { el.blur(); return; }
+  const l = fieldsOf(el), n = l[l.indexOf(el) + (k === "next" ? 1 : -1)];
+  if (n) n.focus();
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing || !e.target.matches || !e.target.matches("input")) return;
+  const l = fieldsOf(e.target), i = l.indexOf(e.target);
+  if (i < 0) return;
+  e.preventDefault(); /* Enter goes to the next box instead of saving by accident; the last box closes the keyboard */
+  if (i < l.length - 1) l[i + 1].focus(); else e.target.blur();
 });
 
 /* backup */
