@@ -339,8 +339,8 @@ const FAVS = ["XAUUSD", "BTCUSD", "ETHUSD"]; // XM symbols. Edit this list to ch
 const DEF_CS = {XAUUSD: 100, XAGUSD: 5000, BTCUSD: 1, ETHUSD: 1, EURUSD: 100000, GBPUSD: 100000, AUDUSD: 100000, NZDUSD: 100000};
 /* XM stop-out: positions close when equity falls to this % of the required margin. XM Global lists 20%, some entities 50%. Check your account in MT4/MT5 and change it here. */
 const STOP_OUT = 20;
-/* Smallest lot change. XM's order panel took 0.052 lots on gold, so its step is 0.001 lot (0.1 oz). Change both if your platform differs. */
-const LOT_STEP = 0.001, MIN_LOT = 0.001;
+/* XM's smallest gold order is 0.01 lot (1 oz), and sizes go up in steps of 0.01. Change both if your account differs. */
+const LOT_STEP = 0.01, MIN_LOT = 0.01;
 const snapLots = x => +(Math.floor(x / LOT_STEP + 1e-9) * LOT_STEP).toFixed(6); /* round down to a valid size */
 const LEVS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 66, 100, 200, 300, 400, 500, 888, 1000], DEFLEV = 100;
 const S = ["date","pair","tf","dir","reason","link","xr","follow","emo","lesson"];
